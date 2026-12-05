@@ -111,12 +111,21 @@ def route(conn, llm_chat, user_text, mood, stage):
         m = _r.search(r"\[skill:([\w-]+)\]", c)
         if m:
             used.append(m.group(1))
+    # skill_feedback环（PAIR DG2: 用户纠正+策略结果影响下次选择）
+    fb_rows = conn.execute(
+        "SELECT content FROM episodes WHERE kind='skill_feedback' ORDER BY id DESC LIMIT 2"
+    ).fetchall()
+    feedback = "；".join(c for (c,) in fb_rows) if fb_rows else "无"
     manifest = skill_manifest(skills)
     prompt = _router_prompt().format(
         mood=mood, stage=stage,
         recent_skills="、".join(used) if used else "无",
         skill_manifest=manifest,
-    )
+    ).replace("{skill_feedback}", feedback) if "{skill_feedback}" in _router_prompt() else _router_prompt().format(
+        mood=mood, stage=stage,
+        recent_skills="、".join(used) if used else "无",
+        skill_manifest=manifest,
+    ) + f"\n\n[用户反馈（优先级高）]\n{feedback}"
     try:
         out = llm_chat(prompt, [], user_text, temperature=0.0)
         m = re.search(r"\{.*\}", out, re.S)

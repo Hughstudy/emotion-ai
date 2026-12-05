@@ -59,7 +59,8 @@ system: 你是记忆巩固器。从下面的对话中提取：
 2. 用户档案更新（关于用户本人/前任/关系的稳定事实，如"恋爱3年""前任叫小雅""用户提的分手"）
 3. 阶段判断：rumination(反刍:反复回想/自责/查看社交媒体) / acceptance(接受:不再否认结束,能谈起TA情绪平稳) / rebuilding(重建:开始做自己的事/新习惯/社交)
 只输出JSON，不要多余文字：
-{"events":[{"content":"...","tags":"..."}],"profile_updates":{"键":"值"},"stage":"rumination|acceptance|rebuilding","mood_note":"一句话情绪走势"}
+{"events":[{"content":"...","tags":"..."}],"profile_updates":{"键":"值"},"stage":"rumination|acceptance|rebuilding","mood_note":"一句话情绪走势","skill_feedback":{"有用的技能":["..."],"没用的技能":["..."],"用户纠正":"用户明确纠正过晚风的点,如'不要问为什么'/'别劝我走出来'，没有则空字符串"}}
+skill_feedback会被用于下次技能路由（反馈环：什么该多做、什么该少做、用户不想要什么）
 没有可提取的就返回空数组/空对象。
 
 user: （本次会话近30轮对话文本）

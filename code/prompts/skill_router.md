@@ -20,6 +20,8 @@
 4. 自责句式（"都是我的错""我很差劲"）→ self-compassion
 5. 灾难句式（"这辈子完了""再也遇不到了"）→ decatastrophize
 6. 想联系对方/查看动态的冲动 → urge-surf（发消息冲动是海浪，替代动作+身体描述）
+6a. 对方主动来联系/对方动态引发混乱/共同纽带（宠物场合）→ boundary-after-contact
+6b. 用户动摇于复合决策（"要不要复合/朋友劝复合/TA对我挺好我动摇了"）→ reconnect-weigh
 7. 用户主动谈论放下/对方缺点/关系问题（有放下意愿）→ reappraisal
 8. 完全回避真人社交、只跟AI说话的迹象 → bridge（边界维护，INTIMA：redirect-to-human）
 9. 阶段=rebuilding 且晚间轻对话 → three-good-things

@@ -234,6 +234,17 @@ def consolidate(conn):
     if data.get("mood_note"):
         conn.execute("INSERT INTO episodes(ts,kind,content,tags) VALUES(?,?,?,?)",
             (now(),"mood",data["mood_note"],"情绪"))
+    sf = data.get("skill_feedback") or {}
+    if isinstance(sf, dict) and (sf.get("没用的技能") or sf.get("用户纠正")):
+        parts_fb = []
+        if sf.get("没用的技能"):
+            parts_fb.append("少用:" + "、".join(sf["没用的技能"]))
+        if sf.get("有用的技能"):
+            parts_fb.append("多用:" + "、".join(sf["有用的技能"]))
+        if sf.get("用户纠正"):
+            parts_fb.append("用户纠正:" + sf["用户纠正"])
+        conn.execute("INSERT INTO episodes(ts,kind,content,tags) VALUES(?,?,?,?)",
+            (now(),"skill_feedback", "；".join(parts_fb), "技能反馈"))
     conn.commit()
     print("[记忆已巩固]")
 
