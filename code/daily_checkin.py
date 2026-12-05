@@ -18,13 +18,8 @@ def make_checkin(hour=None):
     recent_moods = [c for (c,) in eps]
     stage = prof.get("stage", "rumination")
     today = datetime.date.today().strftime("%m月%d日")
-    system = f"""你是晚风，失恋陪伴AI。写今天{today}给用户的主动问候，一条消息，规则:
-- 30-60字，像朋友顺口一问，不像通知
-- 绝不追问、绝不带问号结尾的连环追问，最多一个轻问题或干脆没有
-- 结合TA的阶段({stage})和最近情绪走势({'、'.join(recent_moods[-3:]) if recent_moods else '无记录'})，别提"打卡""任务"这类产品词
-- 反刍期: 只表示在，不催进步；重建期: 可以轻轻提一件TA自己的事
-- 不发心灵鸡汤，不用感叹号开头的口号
-只输出这条消息本身。"""
+    from prompts import DAILY_SYSTEM_TEMPLATE
+    system = DAILY_SYSTEM_TEMPLATE.format(today=today, stage=stage, recent_moods=('、'.join(recent_moods[-3:]) if recent_moods else '无记录'))
     try:
         msg = heartbot.chat(system, [], f"生成{today}的问候", temperature=0.8)
         return msg.strip()

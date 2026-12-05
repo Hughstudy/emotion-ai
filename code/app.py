@@ -26,9 +26,10 @@ def api_chat():
         conn.commit()
         return jsonify({"reply": heartbot.CRISIS_RESPONSE, "crisis": True})
     if heartbot.is_mood_checkin(user):
+        from prompts import CHECKIN_SYSTEM
         try:
             reply = heartbot.chat(
-                "你是晚风。用户刚完成一次一句话情绪打卡（崩溃/低落/一般/还行/不错 五档）。回复规则: 1-2句，接住这个状态，不追问、不建议、不分析。如果状态很差(哭/低落)，表示今晚随时在；如果状态好(还行/不错)，具体地肯定，不夸张。",
+                CHECKIN_SYSTEM,
                 heartbot.build_context(conn), user)
         except Exception:
             reply = "收到。今晚我都在。"

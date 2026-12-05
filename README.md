@@ -27,6 +27,16 @@ python app.py              # Web模式 → http://127.0.0.1:8899
 
 依赖：仅Python 3.9+标准库（Web模式需要 `pip install flask`）。无需数据库/向量库/外部CDN。
 
+## 调优Prompt
+
+所有prompt都在 `code/prompts/*.md`，直接编辑markdown即可改行为，不用动代码：
+
+```bash
+cd code
+python prompts.py        # 修改后自检：占位符/结构是否完好
+python test_suite.py     # 行为回归：21项走真实API
+```
+
 ## 使用
 
 - 随时聊；`/bye` 结束并巩固记忆（下次记得你）
@@ -37,8 +47,19 @@ python app.py              # Web模式 → http://127.0.0.1:8899
 ## 仓库结构
 
 ```
-code/            代码（configure.py 配置 / llm.py API客户端 / heartbot.py 引擎 / app.py+index.html Web / test_suite.py 回归测试）
-docs/            DESIGN.md 完整设计文档 / RESEARCH.md 调研索引 / PROMPT_DESIGN.md prompt逻辑
+code/
+  prompts/        ⭐ 全部prompt（markdown，可直接编辑调优——prompt是本项目一等公民）
+    system_wanfeng.md      主system prompt：人设+三原则+MI/OARS+9个心理工具模块+占位符
+    auxiliary_prompts.md   情绪分层指令/危机热线回复/情绪分级/打卡/记忆巩固/规则重申/每日问候
+  prompts.py      prompt加载器（从prompts/*.md读取；python prompts.py 可自检）
+  configure.py    首次运行交互配置（base_url + API key → config.json，已gitignore）
+  llm.py          OpenAI兼容chat completion客户端
+  heartbot.py     引擎：危机拦截/情绪分级/三层记忆/巩固
+  app.py          Web API（Flask）
+  index.html      深色手机友好UI + 5档情绪打卡
+  test_suite.py   21项回归测试（真实API）
+  daily_checkin.py 每日问候生成器
+docs/            DESIGN.md 完整设计 / RESEARCH.md 调研索引 / PROMPT_DESIGN.md prompt决策逻辑
 ```
 
 ## 测试
