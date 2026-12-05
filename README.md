@@ -44,14 +44,32 @@ python test_suite.py     # 行为回归：21项走真实API
 - `/profile` 看AI记住的你的档案；`/reset` 清空记忆
 - Web界面：5档emoji情绪打卡 + 深色护眼UI（深夜2点是最痛时刻）
 
+## Skill系统（2026重设计）
+
+聊天中AI按需调用12个心理干预技能——不是全部塞在一个prompt里，而是**路由器独立选技能、激活时才加载**：
+
+```
+用户消息 → 情绪分级 → 危机拦截 → 技能路由器(temp=0, 独立调用) → 激活SKILL.md → 生成回应
+```
+
+12个技能：hold-space(风暴期纯共情) / reflect-feelings(MI复杂反映) / self-compassion(反谄媚红线) /
+decatastrophize(CBT三问) / urge-surf(冲动冲浪) / behavioral-activation / reappraisal /
+small-step / bridge(防依赖边界) / name-emotion(情绪标注) / dpm-pace(双过程节奏) /
+three-good-things。每个SKILL.md带evidence字段(研究出处)，格式兼容agentskills.io标准。
+
+设计全部锚定2026研究（DecoupledESC/PAIR/MultiESC/INTIMA/Lost-in-Delusion），详见 docs/SKILL_SYSTEM.md。
+
 ## 仓库结构
 
 ```
 code/
-  prompts/        ⭐ 全部prompt（markdown，可直接编辑调优——prompt是本项目一等公民）
-    system_wanfeng.md      主system prompt：人设+三原则+MI/OARS+9个心理工具模块+占位符
+  skills/         ⭐ 12个技能目录（每个SKILL.md = 何时用/怎么做/禁止/示例，markdown直接编辑）
+  prompts/        prompt体系（markdown，可直接编辑调优）
+    system_wanfeng.md      主system prompt：人设+三原则（技能模块已迁入skills/）
+    skill_router.md        技能路由器prompt（策略规划层）
     auxiliary_prompts.md   情绪分层指令/危机热线回复/情绪分级/打卡/记忆巩固/规则重申/每日问候
-  prompts.py      prompt加载器（从prompts/*.md读取；python prompts.py 可自检）
+  skills.py       Agent Skills加载器+路由执行器（python skills.py 自检）
+  prompts.py      prompt加载器（python prompts.py 自检）
   configure.py    首次运行交互配置（base_url + API key → config.json，已gitignore）
   llm.py          OpenAI兼容chat completion客户端
   heartbot.py     引擎：危机拦截/情绪分级/三层记忆/巩固

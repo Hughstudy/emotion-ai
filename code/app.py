@@ -39,16 +39,14 @@ def api_chat():
         conn.commit()
         return jsonify({"reply": reply})
     mood = heartbot.mood_of(user)
-    system = heartbot.build_system(conn, mood)
-    parts = heartbot.build_context(conn)
     try:
-        reply = heartbot.chat(system, parts, user)
+        reply, skill_name, reason = heartbot.routed_reply(conn, user, mood)
     except Exception as e:
         return jsonify({"reply": f"（我这边出了点问题：{e}）"}), 500
     conn.execute("INSERT INTO messages(ts,role,content) VALUES(?,?,?)", (heartbot.now(),"user",user))
-    conn.execute("INSERT INTO messages(ts,role,content) VALUES(?,?,?)", (heartbot.now(),"assistant",reply))
+    conn.execute("INSERT INTO messages(ts,role,content) VALUES(?,?,?)", (heartbot.now(),"assistant",f"[skill:{skill_name}]\n" + reply))
     conn.commit()
-    return jsonify({"reply": reply})
+    return jsonify({"reply": reply, "skill": skill_name})
 
 @app.post("/api/bye")
 def api_bye():

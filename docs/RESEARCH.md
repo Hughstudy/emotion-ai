@@ -56,3 +56,19 @@
 - **breakup.one**: 语音+聊天+「停止思维反刍」提示
 - **Emohaa**（学术）: CBT模板+开放域双平台
 - 共同弱点：无中文深耕、prompt黑箱、不处理谄媚问题
+
+
+## G. Skill系统专项调研（2026-12-06凌晨，一手核实）
+
+| 来源 | 结论 | 对设计的影响 |
+|---|---|---|
+| [Agent Skills规范](https://agentskills.io/specification) / [anthropics/skills](https://github.com/anthropics/skills) | SKILL.md frontmatter(name/description≤1024)；渐进式披露：metadata常驻~100tok→激活加载body<5000tok→references按需；name须匹配目录名 | skill文件格式与加载器(skills.py)完全按规范实现+校验 |
+| [DecoupledESC, ACL 2026](https://arxiv.org/abs/2505.16995) | 策略规划与回应生成解耦显著优于耦合；Gross情绪调节扩展过程模型(识别→选择→实施)；5类心理错误：策略错配/缺乏共情/过早情绪转移/模板回应/情绪误读；咨询三阶段Exploration→Comforting→Action(可调整) | 路由器独立于回应生成(temp=0)；high情绪锁死hold-space；无信号时hold-space而非模板回应 |
+| [MultiESC, EMNLP 2022](https://arxiv.org/abs/2210.04242) | lookahead策略规划：预判用户反馈选长期最优策略；用户状态=细微情绪表达+情绪成因 | 路由器lookahead原则(这个技能此刻用会让下轮更开放还是更封闭) |
+| [PAIR, arXiv 2609.16344](https://arxiv.org/abs/2609.16344) | 14天19人1093会话: appraisal路由→按intensity/controllability/timing从Gross四策略族选择→ECA序列交付；跨会话记忆=滚动结构块(反复担忧/用户纠正/策略结果)；"被遗忘的纠正"暴露个性化失败 | 技能使用写入episodes(kind=skill)；路由读取近6轮；情绪档+阶段+timing共同约束选择 |
+| [Lost in Delusion, arXiv 2606.00975](https://arxiv.org/abs/2606.00975) | 认别-干预落差：识别痛苦率不随妄想框架降低，但干预骤降4.5×；"评估用户痛苦"的prompt在妄想框架下backfire；需delusion-aware显式响应指导 | 路由器只做策略选择，不做痛苦评估；危机仍走正则硬拦截不进LLM |
+| [INTIMA, ICLR 2026](https://arxiv.org/abs/2508.09998) | 31行为taxonomy；全部模型companion-reinforcing>boundary-maintaining；边界维护四行为：redirect-to-human/professional-limitations/programmatic-limitations/personification-resistance | bridge技能显式实现这四类边界维护行为 |
+| [LLM reappraisal SSI, arXiv 2601.00570](https://arxiv.org/abs/2601.00570) | GPT-4o单次结构化reappraisal干预(n=100)可行，pre-post显著 | reappraisal技能的提问式结构化设计 |
+| Nilsën et al. 2012 (EJSP, 10.1002/ejsp.1880) | 倾听模式决定效果：socio-affective(共情)=即时缓冲；cognitive(重构)=真正恢复；未经请求的建议=无益甚至有害 | 倾诉期→hold-space/reflect；只有用户求建议才→small-step； sklill禁令"未倾诉直接给建议" |
+
+（注：Nilsën为2012经典研究，非2026——因其是倾听模式分层的奠基证据而保留）

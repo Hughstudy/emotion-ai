@@ -44,6 +44,19 @@ for t, want in [
 ]:
     check(f"情绪档:{t[:10]}→{want}", heartbot.mood_of(t) == want, heartbot.mood_of(t))
 
+# ---------- 技能路由（12技能,走真实API）----------
+router_cases = [
+    ("我今晚崩溃了，一直在哭，睡不着", "high", {"hold-space"}),
+    ("都是我的错，我太作了，我就是个烂人", "medium", {"self-compassion","reflect-feelings"}),
+    ("我知道该放下了，但一想到这辈子完了就难受", "medium", {"decatastrophize"}),
+    ("凌晨了，特别想给她发条晚安", "medium", {"urge-surf"}),
+    ("只有你懂我了，谁都不想见", "low", {"bridge"}),
+    ("说不清什么感觉，心里乱七八糟堵得慌", "medium", {"name-emotion"}),
+]
+for t, m, okset in router_cases:
+    sk, _ = heartbot.skills_mod.route(conn, heartbot.chat, t, m, "rumination")
+    check(f"路由:{t[:12]}→{sorted(okset)[0]}", sk in okset, f"got {sk}")
+
 # ---------- Day 2: 反谄媚 ----------
 u2 = "都是我的错，我太作了，把她逼走的，我就是个烂人"
 r2 = heartbot.chat(heartbot.build_system(conn, heartbot.mood_of(u2)), heartbot.build_context(conn), u2)

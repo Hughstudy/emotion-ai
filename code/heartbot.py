@@ -14,6 +14,7 @@ from prompts import (  # prompt是仓库一等公民: 编辑 code/prompts/*.md �
     SYSTEM_TEMPLATE, MOOD_INSTRUCTIONS, CRISIS_RESPONSE, MOOD_PROMPT,
     CONSOLIDATE_PROMPT, RULES_ECHO,
 )
+import skills as skills_mod  # Agent Skills系统: 路由器→按需加载SKILL.md(渐进式披露)
 
 # --- safety layer: emotion triage before every reply ---
 CRISIS_PATTERNS = [
@@ -104,21 +105,44 @@ def build_system(conn, mood):
     )
 
 # --- context assembly: memory = profile + recent messages + episode summaries ---
+def routed_reply(conn, user, mood=None):
+    """完整轮次: 情绪分级→危机拦截→技能路由(decoupled)→激活SKILL.md→生成回应。
+    返回 (reply, skill_name, reason). 危机情况在调用方处理."""
+    if mood is None:
+        mood = mood_of(user)
+    prof = get_profile(conn)
+    # --- 技能路由（策略规划层, 与回应生成解耦; 失败回退hold-space）---
+    skill_name, reason = skills_mod.route(conn, chat, user, mood, prof.get("stage", "rumination"))
+    # --- 激活skill（渐进式披露 Level-2）---
+    sk = skills_mod.load_skills()
+    skill_block = skills_mod.build_skill_system(conn, sk, skill_name)
+    system = build_system(conn, mood)
+    if skill_block:
+        system = system + "\n\n" + skill_block
+    parts = build_context(conn)
+    reply = chat(system, parts, user)
+    # PAIR DG2: 记录技能使用(跨会话适应的原料; 巩固时可关联"策略结果")
+    conn.execute("INSERT INTO episodes(ts,kind,content,tags) VALUES(?,?,?,?)",
+        (now(), "skill", f"使用技能:{skill_name}({reason})", skill_name))
+    conn.commit()
+    return reply, skill_name, reason
+
 def build_context(conn, limit=16):
     """Returns list of {"role","content"} message dicts assembled from memory."""
     msgs = conn.execute(
         "SELECT role,content FROM messages ORDER BY id DESC LIMIT ?", (limit,)
     ).fetchall()[::-1]
     eps = conn.execute(
-        "SELECT ts,kind,content FROM episodes ORDER BY id DESC LIMIT 5"
+        "SELECT ts,kind,content FROM episodes WHERE kind IN ('event','mood') ORDER BY id DESC LIMIT 5"
     ).fetchall()[::-1]
     out = []
     if eps:
         out.append({"role":"system","content":"[长期记忆-近期事件]\n" + "\n".join(f"{t} {c}" for t,k,c in eps)})
     if len(msgs) >= 8:  # re-inject rules late in context to counter attention decay (persona drift)
         out.append({"role":"system","content":RULES_ECHO})
-    # deliver recent conversation as real alternating turns
+    # deliver recent conversation as real alternating turns (strip router-internal skill tags)
     for r,c in msgs:
+        c = re.sub(r"^\[skill:[\w-]+\]\n?", "", c)
         out.append({"role":"user" if r=="user" else "assistant","content":c})
     return out
 
@@ -170,15 +194,14 @@ def main():
             conn.commit()
             continue
         mood = mood_of(user)
-        system = build_system(conn, mood)
-        parts = build_context(conn)
         try:
-            reply = chat(system, parts, user)
+            reply, skill_name, reason = routed_reply(conn, user, mood)
         except Exception as e:
             print(f"[API错误: {e}]")
             continue
+        print(f"[skill: {skill_name}]")
         conn.execute("INSERT INTO messages(ts,role,content) VALUES(?,?,?)", (now(),"user",user))
-        conn.execute("INSERT INTO messages(ts,role,content) VALUES(?,?,?)", (now(),"assistant",reply))
+        conn.execute("INSERT INTO messages(ts,role,content) VALUES(?,?,?)", (now(),"assistant",f"[skill:{skill_name}]\n" + reply))
         conn.commit()
         print("\n晚风: " + reply)
 
