@@ -1,0 +1,10 @@
+# secrets & local config
+code/config.json
+# local data
+code/heartbot.db
+code/checkin_msg.txt
+code/server.log
+code/__pycache__/
+code/venv/
+*.pyc
+.DS_Store
