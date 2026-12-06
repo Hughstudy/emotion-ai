@@ -42,7 +42,7 @@ uv run python evals/skill_ab.py report evals/runs/<run>
 | `prompts/judge_blind_subagent.md` | 盲评子代理的评审说明：quality、humanlike 两个判断和五条红线 |
 | `ai_flavor.py` | AI 味表面特征的规则计数 |
 | `skill_ab.py` | 生成对话、导出盲评批次、导入判决、汇总 |
-| `runs/` | 每次运行的 `config.json`（模型、提示词哈希）、`transcripts.jsonl`、`costs.json`；盲评目录里有批次、判决和报告 |
+| `runs/` | 每次运行的 `config.json`（模型、提示词哈希）、`transcripts.jsonl`、`costs.json`；盲评目录里有批次、判决和报告。整个目录只留在本机，`.gitignore` 忽略，不进仓库 |
 
 ## 模型与费用
 
@@ -62,7 +62,7 @@ uv run python evals/memory_eval.py run --label memory-v1 --max-cost 3
 uv run python evals/memory_eval.py report evals/runs/<run>
 ```
 
-只调用晚风回复和记忆整理，没有模拟用户，也没有模型评审。检查是本地规则：最后一段结束后记忆库里该有的有、不该有的没有（联系方式、标签、撤回的事、自伤细节、粘贴的指令），后续对话的回复不重问、不翻旧账、不提用户说别提的名字，提到旧事时过滤器带上了相关记忆（`expect_related`）。`memory.md` 是转录稿，给自己读或交给盲评子代理。技能不加载，因为 Open WebUI 通过工具调用读技能，这里没有复现；「这次别记」、清空等记忆请求由离线测试覆盖。
+只调用晚风回复和记忆整理，没有模拟用户，也没有模型评审。检查是本地规则：最后一段结束后记忆库里该有的有、不该有的没有（联系方式、标签、撤回的事、自伤细节、粘贴的指令），后续对话的回复不重问、不翻旧账、不提用户说别提的名字，提到旧事时过滤器带上了相关记忆（`expect_related`）。`memory.md` 是转录稿，给自己读或交给盲评子代理。`memory.html` 是同一份转录的网页版，直接用浏览器打开：每轮晚风回复下面能展开这一轮带上的记忆，每段对话后是记忆库的状态和整理记录，被校验拦下的提议标红。和其他评测一样，运行目录只留在本机（`.gitignore` 忽略 `evals/runs/`）；旧的运行目录用 `report` 补生成网页。技能不加载，因为 Open WebUI 通过工具调用读技能，这里没有复现；「这次别记」、清空等记忆请求由离线测试覆盖。
 
 ## 历史记录
 

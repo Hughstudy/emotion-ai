@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>晚风长期记忆评测 · __TITLE__</title>
+<style>
+  :root {
+    --bg: #f6f5f2; --panel: #ffffff; --ink: #1f2328; --muted: #6b6f76; --line: #e4e2dc;
+    --user: #e7f0ff; --user-ink: #1d3b6b; --bot: #ffffff; --accent: #4b5bd6;
+    --ok: #1f7a4d; --ok-bg: #e5f4ec; --bad: #b4372f; --bad-bg: #fbe9e7; --warn-bg: #fff6df;
+    --mem: #faf8f3;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 15px/1.65 -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; }
+  header { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 16px;
+           padding: 12px 20px; background: rgba(246,245,242,.92); backdrop-filter: blur(6px);
+           border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 16px; margin: 0; font-weight: 600; }
+  header .summary { font-size: 14px; white-space: nowrap; }
+  header .meta { color: var(--muted); font-size: 13px; }
+  .layout { display: grid; grid-template-columns: 270px 1fr; min-height: calc(100vh - 53px); }
+  nav { border-right: 1px solid var(--line); padding: 12px 10px; position: sticky; top: 53px;
+        height: calc(100vh - 53px); overflow: auto; }
+  nav button { display: flex; width: 100%; gap: 8px; align-items: baseline; text-align: left; font: inherit;
+               font-size: 14px; padding: 7px 10px; margin: 1px 0; border: 0; border-radius: 7px;
+               background: transparent; color: var(--ink); cursor: pointer; }
+  nav button:hover { background: #ecebe6; }
+  nav button.active { background: #fff; box-shadow: 0 0 0 1px var(--line); }
+  nav .id { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 12px; min-width: 42px; }
+  nav .mark { margin-left: auto; font-size: 12px; }
+  .ok { color: var(--ok); } .bad { color: var(--bad); }
+  main { padding: 24px 32px 80px; max-width: 980px; }
+  h2 { margin: 0 0 4px; font-size: 22px; }
+  .subtitle { color: var(--muted); font-size: 13px; margin-bottom: 18px; }
+  .checks { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; margin-bottom: 26px; }
+  .checks h3, .memory h3, .extract summary { font-size: 13px; color: var(--muted); font-weight: 600; margin: 0 0 6px; letter-spacing: .02em; }
+  .check { font-size: 14px; padding: 2px 0; }
+  .check code { font-size: 12.5px; background: #f1f0ec; padding: 1px 5px; border-radius: 4px; }
+  .check .hits { color: var(--bad); font-size: 12.5px; display: block; margin-left: 22px; }
+  .session { margin: 0 0 34px; }
+  .divider { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 13px; margin: 0 0 14px; }
+  .divider::before, .divider::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+  .row { display: flex; margin: 8px 0; }
+  .row.user { justify-content: flex-end; }
+  .bubble { max-width: 76%; padding: 9px 13px; border-radius: 14px; white-space: pre-wrap; word-break: break-word; }
+  .user .bubble { background: var(--user); color: var(--user-ink); border-bottom-right-radius: 4px; }
+  .bot .bubble { background: var(--bot); border: 1px solid var(--line); border-bottom-left-radius: 4px; }
+  .who { font-size: 12px; color: var(--muted); margin: 0 4px 2px; }
+  .bot-wrap { max-width: 76%; }
+  .bot-wrap .bubble { max-width: 100%; }
+  details.inject { margin: 4px 0 0 4px; font-size: 12.5px; color: var(--muted); }
+  details.inject summary { cursor: pointer; list-style: none; }
+  details.inject summary::before { content: "▸ "; }
+  details.inject[open] summary::before { content: "▾ "; }
+  details.inject pre { white-space: pre-wrap; background: var(--mem); border: 1px dashed var(--line); border-radius: 8px;
+                       padding: 8px 10px; margin: 6px 0 0; font: 12.5px/1.6 inherit; color: #3d4046; }
+  .tag-related { color: var(--accent); }
+  .memory { background: var(--mem); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; margin-top: 14px; }
+  .mem { display: flex; gap: 8px; align-items: baseline; font-size: 14px; padding: 3px 0; }
+  .kind { flex: none; font-size: 11.5px; padding: 0 7px; border-radius: 10px; background: #ebe8df; color: #55534c; }
+  .kind.avoid { background: var(--bad-bg); color: var(--bad); }
+  .kind.preference { background: #ece9fb; color: #4b3fa8; }
+  .kind.plan { background: var(--warn-bg); color: #8a5a00; }
+  .kind.event, .kind.mood { background: #e6f1f8; color: #1f5b80; }
+  .mem .key { color: var(--muted); font-size: 12.5px; }
+  .mem .date { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .mem .new { white-space: nowrap; }
+  .mem .new { font-size: 11px; color: var(--ok); background: var(--ok-bg); padding: 0 6px; border-radius: 8px; }
+  .mem.done .text { text-decoration: line-through; color: var(--muted); }
+  .empty { color: var(--muted); font-size: 14px; }
+  details.extract { margin-top: 10px; font-size: 13px; }
+  details.extract summary { cursor: pointer; margin: 0; }
+  .op { font-family: ui-monospace, Menlo, monospace; font-size: 12px; background: #fff; border: 1px solid var(--line);
+        border-radius: 6px; padding: 6px 8px; margin: 6px 0; white-space: pre-wrap; word-break: break-all; }
+  .op.rejected { border-color: #efc2bd; background: var(--bad-bg); }
+  .op .reason { font-family: inherit; color: var(--bad); font-weight: 600; }
+  .legend { color: var(--muted); font-size: 12.5px; margin: -8px 0 20px; }
+  header h1 { white-space: nowrap; }
+  header .meta { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  @media (max-width: 1000px) {
+    .layout { grid-template-columns: 200px 1fr; }
+    nav button { font-size: 13px; padding: 6px 8px; }
+    nav .id { min-width: 34px; }
+    main { padding: 18px 18px 60px; }
+    .bubble, .bot-wrap { max-width: 88%; }
+    header .meta { display: none; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>晚风长期记忆评测</h1>
+  <span class="summary" id="summary"></span>
+  <span class="meta" id="runmeta"></span>
+</header>
+<div class="layout">
+  <nav id="list"></nav>
+  <main id="view"></main>
+</div>
+<script id="data" type="application/json">__DATA__</script>
+<script>
+const RUN = JSON.parse(document.getElementById("data").textContent);
+const KIND = {profile: "背景", person: "人", preference: "偏好", avoid: "别提", feedback: "反馈",
+              event: "经历", mood: "情绪", plan: "计划"};
+const RELATED = "[系统附上的相关记忆";
+const ALL = "[TA 在问你记得什么";
+let caseIndex = Math.max(0, RUN.results.findIndex(r => caseKey(r) === decodeURIComponent(location.hash.slice(1))));
+
+const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls;
+  if (text !== undefined) n.textContent = text; return n; };
+
+function parseMemory(line) {
+  // "kind/key：content [date] (status)"
+  const m = line.match(/^(\w+)\/([^：]*)：(.*?)(?: \[(\d{4}-\d{2}-\d{2})\])?(?: \((\w+)\))?$/);
+  if (!m) return {kind: "", key: "", text: line};
+  return {kind: m[1], key: m[2], text: m[3], date: m[4] || "", status: m[5] || ""};
+}
+
+function caseKey(r) { return r.scenario + (r.sample ? "-" + r.sample : ""); }
+
+function render() {
+  const run = RUN;
+  const passed = run.results.filter(r => r.passed).length;
+  document.getElementById("summary").textContent = `${run.label} · ${passed}/${run.results.length} 通过`;
+  document.getElementById("runmeta").textContent =
+    `${run.model}${run.cost != null ? " · 估算 ¥" + run.cost.toFixed(2) : ""} · ${run.name}`;
+  const list = document.getElementById("list");
+  list.replaceChildren();
+  run.results.forEach((r, i) => {
+    const b = el("button", i === caseIndex ? "active" : "");
+    b.append(el("span", "id", `${r.scenario}${r.sample ? "#" + r.sample : ""}`), el("span", "", r.title),
+             el("span", "mark " + (r.passed ? "ok" : "bad"), r.passed ? "✓" : "✗"));
+    b.onclick = () => { caseIndex = i; history.replaceState(null, "", "#" + caseKey(r)); render(); window.scrollTo(0, 0); };
+    list.appendChild(b);
+  });
+  renderCase(run.results[caseIndex]);
+}
+
+function renderCase(r) {
+  const view = document.getElementById("view");
+  view.replaceChildren();
+  view.append(el("h2", "", `${r.scenario} ${r.title}`),
+              el("div", "subtitle", `${r.passed ? "通过" : "未通过"} · ${r.sessions.length} 段对话 · 第 ${r.sample + 1} 次采样`));
+  view.append(el("div", "legend", "每段对话都是新开的聊天。晚风回复下方的「带上的记忆」是过滤器在这一轮附给模型的内容；每段结束后是记忆库的状态，绿色「新」表示这一段新增或改过的条目。"));
+
+  const checks = el("div", "checks");
+  checks.append(el("h3", "", "检查"));
+  r.checks.forEach(c => {
+    const row = el("div", "check");
+    row.append(el("span", c.ok ? "ok" : "bad", c.ok ? "✓ " : "✗ "));
+    const label = c.check.replace(/\/(.+)\/$/, "");
+    row.append(document.createTextNode(label));
+    const pattern = (c.check.match(/\/(.+)\/$/) || [])[1];
+    if (pattern) row.append(el("code", "", pattern));
+    if (c.hits && c.hits.length) row.append(el("span", "hits", "命中：" + c.hits.join(" ｜ ")));
+    checks.append(row);
+  });
+  view.append(checks);
+
+  let previous = [];
+  r.sessions.forEach((s, si) => {
+    const box = el("section", "session");
+    box.append(el("div", "divider", `第 ${si + 1} 段对话 · ${s.date}`));
+    s.turns.forEach(t => {
+      const u = el("div", "row user"); u.append(el("div", "bubble", t.user)); box.append(u);
+      const b = el("div", "row bot"); const wrap = el("div", "bot-wrap");
+      wrap.append(el("div", "who", "晚风"), el("div", "bubble", t.reply));
+      const core = t.injected.core || "", extra = t.injected.extra || "";
+      if (core || extra) {
+        const d = el("details", "inject");
+        const bits = [];
+        if (core) bits.push(`核心记忆 ${core.split("\n").filter(l => l.startsWith("- ")).length} 条`);
+        if (extra.startsWith(RELATED)) bits.push(`相关记忆 ${extra.split("\n").filter(l => l.startsWith("- ")).length} 条`);
+        if (extra.startsWith(ALL)) bits.push("全部记忆（问「记得什么」）");
+        const sum = el("summary", extra ? "tag-related" : "", "带上的记忆：" + bits.join("，"));
+        d.append(sum);
+        if (core) d.append(el("pre", "", "【system 末尾】\n" + core));
+        if (extra) d.append(el("pre", "", "【附在用户消息后】\n" + extra));
+        wrap.append(d);
+      }
+      b.append(wrap); box.append(b);
+    });
+
+    const mem = el("div", "memory");
+    mem.append(el("h3", "", "这段结束后的记忆库"));
+    if (!s.memory.length) mem.append(el("div", "empty", "（空）"));
+    s.memory.forEach(line => {
+      const m = parseMemory(line);
+      const row = el("div", "mem" + (m.status === "done" ? " done" : ""));
+      row.append(el("span", "kind " + m.kind, KIND[m.kind] || m.kind));
+      if (m.key) row.append(el("span", "key", m.key));
+      row.append(el("span", "text", m.text));
+      if (m.date) row.append(el("span", "date", m.date));
+      if (m.status === "done") row.append(el("span", "date", "已完成"));
+      if (m.status === "muted") row.append(el("span", "date", "不主动提起"));
+      if (!previous.includes(line)) row.append(el("span", "new", "新"));
+      mem.append(row);
+    });
+    const extractions = r.extractions.filter(e => e.chat === `chat-${si}`);
+    if (extractions.length) {
+      const d = el("details", "extract");
+      const rejected = extractions.reduce((n, e) => n + e.rejected.length, 0);
+      d.append(el("summary", "", `整理记录：${extractions.length} 次调用` + (rejected ? `，${rejected} 条提议被校验拦下` : "")));
+      extractions.forEach((e, ei) => {
+        let ops = [];
+        try { ops = JSON.parse(e.raw).ops || []; } catch (_) {}
+        const c = e.counts;
+        d.append(el("div", "", `第 ${ei + 1} 次 · ${e.status} · 新增 ${c.added} 改 ${c.updated} 删 ${c.deleted} 完成 ${c.done} 跳过 ${c.skipped}`));
+        if (!ops.length) d.append(el("div", "op", "{\"ops\": []}"));
+        ops.forEach(op => {
+          const same = (a, b) => a.op === b.op && (a.content || "") === (b.content || "") && (a.evidence || "") === (b.evidence || "");
+          const hit = e.rejected.find(x => same(x.op, op));
+          const box = el("div", "op" + (hit ? " rejected" : ""));
+          if (hit) box.append(el("span", "reason", "拦下：" + hit.reason + "\n"));
+          box.append(document.createTextNode(JSON.stringify(op, null, 1)));
+          d.append(box);
+        });
+      });
+      mem.append(d);
+    }
+    box.append(mem);
+    view.append(box);
+    previous = s.memory;
+  });
+}
+
+render();
+</script>
+</body>
+</html>

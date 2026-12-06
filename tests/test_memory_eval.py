@@ -59,3 +59,29 @@ def test_expect_related_looks_only_at_related_blocks_in_later_conversations():
     first = {"turns": [turn(related)], "memory": []}
     assert not memory_eval.run_checks(scenario, [first, {"turns": [turn(everything)], "memory": []}])[0]["ok"]
     assert memory_eval.run_checks(scenario, [first, {"turns": [turn(""), turn(related)], "memory": []}])[0]["ok"]
+
+
+def _result(reply):
+    return {"scenario": "M99", "title": "页面", "sample": 0, "passed": True, "checks": [], "extractions": [],
+            "sessions": [{"date": "2026-12-01", "memory": ["profile/称呼：阿宁"],
+                          "turns": [{"user": "你好", "reply": reply, "injected": {"core": "", "extra": ""}}]}]}
+
+
+def test_the_page_inlines_the_run_without_letting_a_reply_close_the_data_block():
+    reply = "</script><script>alert(1)</script><!-- 嗯"
+    page = memory_eval.render_html([_result(reply)], {"label": "<v1>", "model": "fake", "cost": 0.01})
+    assert "alert(1)</script>" not in page and "<!-- 嗯" not in page
+    assert "__DATA__" not in page and "<title>晚风长期记忆评测 · &lt;v1></title>" in page
+    data = page.split('<script id="data" type="application/json">', 1)[1].split("</script>", 1)[0]
+    run = json.loads(data)
+    assert run["label"] == "<v1>" and run["results"][0]["sessions"][0]["turns"][0]["reply"] == reply
+
+
+def test_report_writes_both_transcripts_for_an_existing_run(tmp_path, capsys):
+    (tmp_path / "results.jsonl").write_text(json.dumps(_result("嗯，我在。"), ensure_ascii=False) + "\n", encoding="utf-8")
+    (tmp_path / "config.json").write_text(json.dumps({"label": "old-run", "model": "fake"}), encoding="utf-8")
+    memory_eval.main(["report", str(tmp_path)])
+    assert "M99#0" in (tmp_path / "memory.md").read_text(encoding="utf-8")
+    page = (tmp_path / "memory.html").read_text(encoding="utf-8")
+    assert '"label": "old-run"' in page and '"cost": null' in page
+    assert "1/1 个对话通过全部检查" in capsys.readouterr().out

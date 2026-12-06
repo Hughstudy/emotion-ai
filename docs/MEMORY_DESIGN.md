@@ -404,7 +404,10 @@ outlet（回复完成之后）
 | [scripts/run_openwebui.py](../scripts/run_openwebui.py) | `start` 安装缺少的过滤器，`sync` 更新并挂到晚风模型上 |
 | [scripts/memory_admin.py](../scripts/memory_admin.py) | 命令行 `list / export / delete / reset / pause / resume` |
 | [evals/memory_eval.py](../evals/memory_eval.py)、[evals/scenarios_memory.yaml](../evals/scenarios_memory.yaml) | 多段对话的记忆评测，14 个场景 |
+| [evals/memory_view.html](../evals/memory_view.html) | 评测转录网页的模板；每次运行在结果目录生成 `memory.html` |
 | `tests/test_long_term_memory.py`、`tests/test_memory_filter.py`、`tests/test_memory_eval.py` | 离线测试 |
+
+评测的运行目录（包括第 16 节提到的 `evals/runs/2026-12-06-memory-*`）和日志只留在本机，`.gitignore` 忽略整个 `evals/runs/`，不进仓库。
 
 和设计不一样的地方：
 

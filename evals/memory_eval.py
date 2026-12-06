@@ -13,6 +13,10 @@ Commands (from the repository root):
   uv run python evals/memory_eval.py run --label quick --scenarios M02,M03
   uv run python evals/memory_eval.py report evals/runs/<run>
 
+Each run directory gets memory.md and memory.html, a page for reading the
+conversations next to what memory was attached and stored. The page is for
+local viewing: .gitignore keeps all of evals/runs/ out of Git.
+
 Only `run` calls a model API: 晚风's replies and the extraction. There is no
 simulated user and no judge model (AGENTS.md). Checks are local rules on the
 memory store and the later replies; memory.md is written for reading the
@@ -48,6 +52,7 @@ import prompts as prompts_mod  # noqa: E402
 import skill_ab  # noqa: E402  (shares the model config, retries and cost ledger)
 
 SCENARIOS = EVALS / "scenarios_memory.yaml"
+VIEW_TEMPLATE = EVALS / "memory_view.html"
 RUNS = EVALS / "runs"
 EVAL_USER = "eval-user"
 EXTRACT_EVERY = 6  # The filter's default valve.
@@ -195,6 +200,25 @@ def render_markdown(results):
     return "\n".join(parts)
 
 
+def render_html(results, meta):
+    """One self-contained page: the run's results inlined as JSON, no network."""
+    run = {**meta, "results": sorted(results, key=lambda item: (item["scenario"], item["sample"]))}
+    # Escaping every "<" keeps "</script>" or "<!--" in a reply from ending the data block.
+    data = json.dumps(run, ensure_ascii=False).replace("<", "\\u003c")
+    title = str(meta.get("label", "")).replace("&", "&amp;").replace("<", "&lt;")
+    return VIEW_TEMPLATE.read_text(encoding="utf-8").replace("__TITLE__", title).replace("__DATA__", data)
+
+
+def write_pages(out, results):
+    out = Path(out)
+    config = json.loads((out / "config.json").read_text(encoding="utf-8")) if (out / "config.json").exists() else {}
+    costs = json.loads((out / "costs.json").read_text(encoding="utf-8")) if (out / "costs.json").exists() else {}
+    meta = {"name": out.name, "label": config.get("label", out.name), "model": config.get("model", ""),
+            "cost": costs.get("total_cny")}
+    (out / "memory.md").write_text(render_markdown(results), encoding="utf-8")
+    (out / "memory.html").write_text(render_html(results, meta), encoding="utf-8")
+
+
 def summarize(results):
     total = len(results)
     passed = sum(result["passed"] for result in results)
@@ -244,14 +268,16 @@ def cmd_run(args):
                 print(f"  FAIL {name}#{sample}: {type(exc).__name__}: {exc}", flush=True)
     (out / "costs.json").write_text(json.dumps({**skill_ab.LEDGER.snapshot(), "failures": failures},
                                                ensure_ascii=False, indent=2), encoding="utf-8")
-    (out / "memory.md").write_text(render_markdown(results), encoding="utf-8")
+    write_pages(out, results)
     print(summarize(results))
-    print(f"估算花费 ¥{skill_ab.LEDGER.total():.2f}；结果在 {out}")
+    print(f"估算花费 ¥{skill_ab.LEDGER.total():.2f}；结果在 {out}，打开 {out / 'memory.html'} 查看对话")
 
 
 def cmd_report(args):
     results = skill_ab.read_jsonl(Path(args.run) / "results.jsonl")
+    write_pages(args.run, results)  # Also builds the page for runs made before it existed.
     print(summarize(results))
+    print(f"转录：{Path(args.run) / 'memory.html'}")
 
 
 def main(argv=None):
