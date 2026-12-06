@@ -78,6 +78,17 @@ uv run python scripts/run_openwebui.py start
 
 要改默认强度：打开 http://127.0.0.1:8080/admin/functions ，点「晚风思考强度」的齿轮（配置项），把 effort 改成 off、low、medium 或 high。单个对话可以在「对话高级设置」里设置 Reasoning Effort，过滤器会按同样的规则换算。
 
+### 长期记忆
+
+「晚风记忆」过滤器让晚风在新对话里也记得你说过的事：称呼、关系经过、沟通偏好、发生过的事、你说有用或没用的做法。不需要 `/bye`，也不用点保存：每轮回复后在后台排队，每 6 轮整理一次；你纠正说法、说「记住」或「别记」时会马上整理。每轮只带上和当前话题相关的部分。
+
+- 改记忆直接在聊天里说：「其实是三年」「那件事别记了」「以后别提他名字」。删除成功后消息下方会显示「已删除 N 条记忆」。
+- 「你都记得我什么」会让晚风如实说出记住的内容。「这次别记」只停这一次对话，「以后别记了」完全暂停，「可以重新记了」恢复，「把你的记忆全部删掉」会先弹确认框。
+- 对话控制面板的 Valves 里有「记住我」开关；命令行也能查看和删除：`uv run python scripts/memory_admin.py list`。
+- 记忆存在本机 `.openwebui/data/wanfeng_memory.db`，但每轮带上的那部分会随对话发给你配置的模型服务。不记联系方式、证件号、诊断和人格标签，也不记自伤细节。
+
+后台整理会多花一次模型调用，按 DeepSeek 白天价格粗估每 100 轮对话约 ¥0.3。设计和取舍见 [记忆设计](docs/MEMORY_DESIGN.md)。
+
 几点说明：
 
 - 同样叫 low，各家实际思考量不同。DeepSeek 官方把 medium 按 high 处理。硅基流动文档写 DeepSeek-V4 系列的 low 也按 high 处理，但 2026-12-06 在 V4.1-Flash 上实测 low 有效（思考 tokens 平均 84）。
@@ -102,7 +113,7 @@ uv run python scripts/run_openwebui.py start
 旧版从 `.env` 的 `SILICONFLOW_*` 读取硅基流动密钥；现在启动脚本不再读取它们。升级后：
 
 1. 照常运行 `start`，再按第 5 步在「外部连接」里填写连接。继续用硅基流动时，接口地址填 `https://api.siliconflow.cn/v1`。
-2. 服务运行时另开终端执行一次 `uv run python scripts/run_openwebui.py sync`。它会给晚风挂上思考强度过滤器，并去掉旧的硅基流动专用参数，你选的基础模型保持不变。
+2. 服务运行时另开终端执行一次 `uv run python scripts/run_openwebui.py sync`。它会给晚风挂上思考强度和长期记忆两个过滤器，并去掉旧的硅基流动专用参数，你选的基础模型保持不变。普通 `start` 只会安装缺少的过滤器，不会改已有的晚风模型，所以升级后需要这一步记忆才会生效。
 
 命令行实验引擎改用 `HEARTBOT_*` 变量，见 [.env.example](.env.example)。
 
@@ -121,7 +132,7 @@ uv run python scripts/run_openwebui.py start
 uv run python scripts/run_openwebui.py sync
 ```
 
-`sync` 会以仓库内容覆盖本项目的“晚风”模型配置、同 ID 的技能正文和思考强度过滤器的代码（基础模型、连接和过滤器的强度设置保持不变）；内容没有变化时不会重复创建版本。需要单独生成导入包时：
+`sync` 会以仓库内容覆盖本项目的“晚风”模型配置、同 ID 的技能正文和两个过滤器的代码（基础模型、连接、过滤器的设置和已有记忆保持不变）；内容没有变化时不会重复创建版本。需要单独生成导入包时：
 
 ```bash
 uv run python scripts/run_openwebui.py export
@@ -151,7 +162,7 @@ uv run python scripts/run_openwebui.py export
 | 模型调用 | Open WebUI 直连界面里配置的服务 | `llm.py` / LangChain，读取 `.env` 的 `HEARTBOT_*` |
 | 技能选择 | 模型使用原生技能工具 | 独立路由器与工作流 |
 | 聊天数据 | `.openwebui/data/` | `code/heartbot.db` |
-| 旧档案与记忆巩固 | 未迁移，不读取旧数据库 | `/bye` 提取与巩固 |
+| 长期记忆 | 「晚风记忆」过滤器，后台自动整理，存 `.openwebui/data/wanfeng_memory.db`；不读取旧数据库 | `/bye` 提取与巩固，存 `code/heartbot.db` |
 | 代码层危机规则 | 未接入，依靠主提示词回应 | 正则筛查与固定回复分支 |
 
 Open WebUI 路径不支持旧版 `/profile`、`/reset`、`/bye`、`/today` 命令；查看、删除聊天使用界面。两条路径的安全行为、记忆和调用成本不能视为完全等价。

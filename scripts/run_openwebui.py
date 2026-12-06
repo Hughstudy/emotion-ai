@@ -26,8 +26,8 @@ import zipfile
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
-from export_openwebui import (DEFAULT_CONNECTION, FILTER_DESCRIPTION, FILTER_FILE,
-                              FILTER_ID, FILTER_NAME, build_bundle)
+from export_openwebui import (DEFAULT_CONNECTION, FILTER_FILE, FILTER_ID, FILTERS,
+                              MEMORY_FILTER_FILE, MEMORY_FILTER_ID, build_bundle)
 
 VERSION = "0.13.5"
 RUNTIME = ROOT / ".openwebui"
@@ -173,21 +173,21 @@ def model_needs_sync(existing: dict, desired: dict) -> bool:
     return current_meta != target_meta
 
 
-def sync_filter(api: LocalAPI, bundle: Path, counts: dict, *, overwrite=False):
-    """Install the reasoning filter; explicit sync also updates and re-enables it."""
-    content = (bundle / FILTER_FILE).read_text(encoding="utf-8")
-    form = {"id": FILTER_ID, "name": FILTER_NAME, "content": content,
-            "meta": {"description": FILTER_DESCRIPTION}}
+def sync_filter(api: LocalAPI, bundle: Path, counts: dict, spec: dict, *, overwrite=False):
+    """Install one bundled filter; explicit sync also updates and re-enables it."""
+    content = (bundle / spec["file"]).read_text(encoding="utf-8")
+    form = {"id": spec["id"], "name": spec["name"], "content": content,
+            "meta": {"description": spec["description"]}}
     # 0.13.5 answers an unknown function ID with 401, not 404: check the list first.
     listed = api.request("/api/v1/functions/") or []
-    existing = (api.request(f"/api/v1/functions/id/{FILTER_ID}")
-                if any(item.get("id") == FILTER_ID for item in listed) else None)
+    existing = (api.request(f"/api/v1/functions/id/{spec['id']}")
+                if any(item.get("id") == spec["id"] for item in listed) else None)
     if existing is None:
         api.request("/api/v1/functions/create", form)
         counts["created"] += 1
         active = False  # Open WebUI creates functions disabled.
-    elif overwrite and (existing.get("content") != content or existing.get("name") != FILTER_NAME):
-        api.request(f"/api/v1/functions/id/{FILTER_ID}/update", form)
+    elif overwrite and (existing.get("content") != content or existing.get("name") != spec["name"]):
+        api.request(f"/api/v1/functions/id/{spec['id']}/update", form)
         counts["updated"] += 1
         active = existing.get("is_active")
     else:
@@ -195,7 +195,7 @@ def sync_filter(api: LocalAPI, bundle: Path, counts: dict, *, overwrite=False):
         # A regular start keeps a filter the user switched off in the UI.
         active = existing.get("is_active") or not overwrite
     if not active:
-        api.request(f"/api/v1/functions/id/{FILTER_ID}/toggle", {})
+        api.request(f"/api/v1/functions/id/{spec['id']}/toggle", {})
 
 
 def sync_resources(api: LocalAPI, bundle: Path, *, overwrite=False) -> dict:
@@ -213,7 +213,8 @@ def sync_resources(api: LocalAPI, bundle: Path, *, overwrite=False) -> dict:
             counts["updated"] += 1
         else:
             counts["kept"] += 1
-    sync_filter(api, bundle, counts, overwrite=overwrite)
+    for spec in FILTERS:
+        sync_filter(api, bundle, counts, spec, overwrite=overwrite)
     model = json.loads((bundle / "wanfeng-model.json").read_text(encoding="utf-8"))
     existing = api.request(f"/api/v1/models/model?id={quote(model['id'])}", missing_ok=True)
     if existing and existing.get("base_model_id"):

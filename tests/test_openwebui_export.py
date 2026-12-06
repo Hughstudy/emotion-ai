@@ -62,8 +62,8 @@ def test_model_config_uses_prompt_native_skills_and_reasoning_filter(tmp_path):
     # Provider-specific thinking fields come from the filter, never fixed params.
     assert set(config["params"]) == {"system", "max_tokens", "function_calling"}
     assert config["params"]["function_calling"] == "native"
-    assert config["meta"]["filterIds"] == [exporter.FILTER_ID]
-    assert manifest["functions"][0]["artifact"] == exporter.FILTER_FILE
+    assert config["meta"]["filterIds"] == [exporter.FILTER_ID, exporter.MEMORY_FILTER_ID]
+    assert [record["artifact"] for record in manifest["functions"]] == [exporter.FILTER_FILE, exporter.MEMORY_FILTER_FILE]
     assert "硅基流动" not in config["params"]["system"]
     assert set(config["meta"]["skillIds"]) == {record["id"] for record in manifest["skills"]}
     assert config["meta"]["capabilities"]["builtin_tools"] is True

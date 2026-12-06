@@ -39,6 +39,12 @@ def parse_prompt_set(system_text, aux_text):
     }
 
 
+def memory_rules(aux_text=None):
+    """The Open WebUI memory extraction prompt; kept out of parse_prompt_set so
+    evals can still load auxiliary prompts from refs that predate it."""
+    return _section(aux_text if aux_text is not None else _read("auxiliary_prompts.md"), "记忆整理")
+
+
 _SET = parse_prompt_set(_read("system_wanfeng.md"), _read("auxiliary_prompts.md"))
 SYSTEM_TEMPLATE = _SET["SYSTEM_TEMPLATE"]
 MOOD_INSTRUCTIONS = _SET["MOOD_INSTRUCTIONS"]

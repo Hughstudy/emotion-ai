@@ -14,6 +14,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import run_openwebui as launcher
 
 FILTER = launcher.FILTER_ID
+MEMORY = launcher.MEMORY_FILTER_ID
 
 
 @pytest.fixture
@@ -24,11 +25,12 @@ def bundle(tmp_path):
     model = {
         "id": "wanfeng", "name": "晚风", "base_model_id": "default-model",
         "params": {"system": "温和倾听。", "max_tokens": 2048},
-        "meta": {"description": "陪伴", "skillIds": ["hold-space", "small-step"], "filterIds": [FILTER]},
+        "meta": {"description": "陪伴", "skillIds": ["hold-space", "small-step"], "filterIds": [FILTER, MEMORY]},
         "is_active": True, "access_grants": [],
     }
     (tmp_path / "wanfeng-model.json").write_text(json.dumps(model), encoding="utf-8")
-    (tmp_path / launcher.FILTER_FILE).write_text('"""\ntitle: test\n"""\nclass Filter:\n    pass\n', encoding="utf-8")
+    for name in (launcher.FILTER_FILE, launcher.MEMORY_FILTER_FILE):
+        (tmp_path / name).write_text('"""\ntitle: test\n"""\nclass Filter:\n    pass\n', encoding="utf-8")
     return tmp_path
 
 
@@ -135,20 +137,21 @@ def test_server_environment_passes_no_shell_credentials_and_persists_ui_settings
 
 def test_first_boot_creates_resources_and_regular_restart_preserves_edits(bundle):
     api = FakeAPI()
-    assert launcher.sync_resources(api, bundle) == {"created": 4, "updated": 0, "kept": 0}
+    assert launcher.sync_resources(api, bundle) == {"created": 5, "updated": 0, "kept": 0}
     assert [path for path, _ in api.writes] == [
-        "/api/v1/skills/create", "/api/v1/skills/create", "/api/v1/functions/create",
-        f"/api/v1/functions/id/{FILTER}/toggle", "/api/v1/models/create",
+        "/api/v1/skills/create", "/api/v1/skills/create",
+        "/api/v1/functions/create", f"/api/v1/functions/id/{FILTER}/toggle",
+        "/api/v1/functions/create", f"/api/v1/functions/id/{MEMORY}/toggle", "/api/v1/models/create",
     ]
-    assert api.functions[FILTER]["is_active"] is True
-    assert api.models["wanfeng"]["meta"]["filterIds"] == [FILTER]
+    assert api.functions[FILTER]["is_active"] is True and api.functions[MEMORY]["is_active"] is True
+    assert api.models["wanfeng"]["meta"]["filterIds"] == [FILTER, MEMORY]
     api.skills["hold-space"]["content"] = "用户编辑的技能"
     api.models["wanfeng"]["params"]["system"] = "用户编辑的提示词"
     api.models["wanfeng"]["base_model_id"] = "user-chosen-model"
     api.functions[FILTER]["is_active"] = False  # Switched off in the UI.
     snapshot = deepcopy((api.skills, api.models, api.functions))
     api.writes.clear()
-    assert launcher.sync_resources(api, bundle) == {"created": 0, "updated": 0, "kept": 4}
+    assert launcher.sync_resources(api, bundle) == {"created": 0, "updated": 0, "kept": 5}
     assert not api.writes
     assert (api.skills, api.models, api.functions) == snapshot
 
@@ -163,7 +166,7 @@ def test_explicit_sync_updates_content_but_keeps_the_chosen_base_model(bundle):
     api.functions[FILTER]["content"] = "旧过滤器"
     api.functions[FILTER]["is_active"] = False
     api.writes.clear()
-    assert launcher.sync_resources(api, bundle, overwrite=True) == {"created": 0, "updated": 3, "kept": 1}
+    assert launcher.sync_resources(api, bundle, overwrite=True) == {"created": 0, "updated": 3, "kept": 2}
     paths = [path for path, _ in api.writes]
     assert paths == ["/api/v1/skills/id/hold-space/update", f"/api/v1/functions/id/{FILTER}/update",
                      f"/api/v1/functions/id/{FILTER}/toggle", "/api/v1/models/model/update"]
@@ -172,7 +175,7 @@ def test_explicit_sync_updates_content_but_keeps_the_chosen_base_model(bundle):
     assert api.models["wanfeng"]["params"]["system"] == "温和倾听。"
     assert api.functions[FILTER]["is_active"] is True
     api.writes.clear()
-    assert launcher.sync_resources(api, bundle, overwrite=True) == {"created": 0, "updated": 0, "kept": 4}
+    assert launcher.sync_resources(api, bundle, overwrite=True) == {"created": 0, "updated": 0, "kept": 5}
     assert not api.writes
 
 

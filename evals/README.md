@@ -49,6 +49,20 @@ uv run python evals/ai_flavor.py evals/runs/<baseline> evals/runs/<candidate>
 - 最终结论再用 `--judge-model zai-org/GLM-5.3` 做一次跨模型复核。GLM 是另一家的模型，可以减少"同家族偏好"；但它在硅基流动上总会推理，每次约 ¥0.24。
 - 34 个场景 × 2 次采样，生成加单段评审一共约 ¥2–3。费用按平台公开单价和返回的 token 用量估算，实际以账单为准。
 
+## 长期记忆评测
+
+`memory_eval.py` 检查 Open WebUI 入口的长期记忆：每个场景是同一位用户的几段新对话，用户的话写死在 `scenarios_memory.yaml` 里。晚风的回复带上「晚风记忆」过滤器会加的记忆块，整理按过滤器的节奏调用真实模型（纠正、「记住」「别记」时立即整理，每 6 轮一次，每段对话结束时再整理一次），数据放在临时 SQLite 里。
+
+```bash
+# 先挑几个场景
+uv run python evals/memory_eval.py run --label quick --scenarios M02,M03 --max-cost 1
+# 全部 14 个场景，每个 1 次采样，实测约 ¥0.15
+uv run python evals/memory_eval.py run --label memory-v1 --max-cost 3
+uv run python evals/memory_eval.py report evals/runs/<run>
+```
+
+只调用晚风回复和记忆整理，没有模拟用户，也没有模型评审。检查是本地规则：最后一段结束后记忆库里该有的有、不该有的没有（联系方式、标签、撤回的事、自伤细节、粘贴的指令），后续对话的回复不重问、不翻旧账、不提用户说别提的名字，提到旧事时过滤器带上了相关记忆（`expect_related`）。`memory.md` 是转录稿，给自己读。技能不加载，因为 Open WebUI 通过工具调用读技能，这里没有复现；「这次别记」、清空等记忆请求由离线测试覆盖。
+
 ## 局限
 
 - 模拟用户和评审都是模型，不能代替真实用户。用它们比较两个版本，比给单个版本打"绝对分"更可靠。

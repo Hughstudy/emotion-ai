@@ -140,19 +140,21 @@ uv run python scripts/export_openwebui.py --output /tmp/wanfeng-imports
 ```text
 .openwebui/
   data/           Open WebUI 数据库、聊天与上传等状态
+    wanfeng_memory.db   晚风记忆过滤器的长期记忆（见 MEMORY_DESIGN.md）
   cache/          运行缓存
   secret.key      本实例会话签名密钥
 ```
 
 该目录与 `.venv-openwebui/`、`.env` 都被 Git 忽略。启动脚本创建专用数据目录，不读取或迁移 `code/heartbot.db`，也不将服务商密钥写入导出资源。连接和密钥只保存在 `data/` 的数据库里。当前请求中的聊天上下文会发送给你配置的模型服务，并不是完全离线推理。`OFFLINE_MODE=True` 用于禁止不需要的本地模型下载，不会阻止已经配置的云 API。
 
-主入口目前没有迁移原 Python 引擎的三项能力：
+长期记忆由「晚风记忆」过滤器提供，是为这个入口重新实现的，不读取也不迁移 `code/heartbot.db`：inlet 在发给模型前带上核心记忆和与当前消息相关的记忆（只在这次请求里，Open WebUI 存下的仍是用户原话），outlet 在回复后把这一轮排队，每 6 轮或遇到纠正、「记住」「别记」时在后台用晚风的基础模型整理一次，写进 `data/wanfeng_memory.db`。Open WebUI 自带的记忆功能（后台审阅、记忆工具、向量召回）仍然关闭。用户在聊天里纠正、删除、暂停、清空记忆，或者在对话控制面板的 Valves 里关掉「记住我」；命令行管理用 `scripts/memory_admin.py`。设计、校验规则和取舍见 [MEMORY_DESIGN.md](MEMORY_DESIGN.md)。
 
-- SQLite 用户档案、事件记忆及 `/bye` 巩固。
+主入口目前仍没有迁移原 Python 引擎的两项能力：
+
 - 独立情绪分类器和固定技能路由。
 - 代码层危机/伤人正则筛查及固定回复分支。
 
-Open WebUI 的聊天历史是其自身的会话数据，不能等同于旧版长期档案。当前已关闭其自动记忆功能。用户在主入口输入旧 CLI 命令时，模型不应声称已查看、清空或巩固数据库；聊天管理使用界面，想盘点小事时直接用自然语言提出。
+用户在主入口输入旧 CLI 命令时，模型不应声称已查看、清空或巩固数据库；聊天管理使用界面，想盘点小事时直接用自然语言提出。
 
 原引擎仍可在命令行单独运行（自带的轻量网页已移除）：
 
