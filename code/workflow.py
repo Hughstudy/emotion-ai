@@ -1,4 +1,4 @@
-"""LangGraph turn orchestration, shared by CLI and HTTP.
+"""LangGraph turn orchestration for the CLI engine and offline evaluations.
 
 Database connections and service callbacks live in closures, not graph state.
 There is deliberately no checkpoint backend: SQLite is the single memory owner.

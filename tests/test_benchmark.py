@@ -15,12 +15,12 @@ def test_benchmark_is_offline_without_explicit_live(capsys):
 
 
 def test_benchmark_records_graph_calls_and_usage(monkeypatch, tmp_path):
-    monkeypatch.setattr(configure, "load_config", lambda: {"provider": "siliconflow", "api_key": "test-secret", "base_url": "https://api.siliconflow.cn/v1", "model": "initial-model"})
+    monkeypatch.setattr(configure, "load_config", lambda: {"api_key": "test-secret", "base_url": "https://api.siliconflow.cn/v1", "model": "initial-model"})
     monkeypatch.setattr(llm, "chat", REAL_CHAT)
     configurations = []
 
-    def create_model(config, temperature, max_tokens):
-        configurations.append(config)
+    def create_model(config, temperature, max_tokens, *, effort="off"):
+        configurations.append({**config, "effort": effort})
 
         class Model:
             def invoke(self, messages):
@@ -43,9 +43,15 @@ def test_benchmark_records_graph_calls_and_usage(monkeypatch, tmp_path):
     assert "test-secret" not in output.read_text()
     assert report["cases"][0]["reason"] == "high-emotion-guard"
     assert report["cases"][1]["reason"] == "测试选择"
+    assert {config["effort"] for config in configurations} == {"low", "off"}
 
 
-def test_native_instruct_omits_thinking_switch():
-    config = {"model": "Qwen/Qwen3-30B-A3B-Instruct-2507", "enable_thinking": False}
-    assert "enable_thinking" not in benchmark_models.apply_thinking_policy(config)
-    assert config["enable_thinking"] is False
+def test_small_qwen_models_are_measured_without_thinking():
+    assert benchmark_models.benchmark_effort("Qwen/Qwen3-8B", "low") == "off"
+    assert benchmark_models.benchmark_effort("deepseek-ai/DeepSeek-V4.1-Flash", "low") == "low"
+
+
+def test_benchmark_requires_a_siliconflow_connection(monkeypatch, capsys):
+    monkeypatch.setattr(configure, "load_config", lambda: {"api_key": "test-secret", "base_url": "https://api.deepseek.com", "model": "deepseek-flash"})
+    assert benchmark_models.main(["--live"]) == 2
+    assert "HEARTBOT_BASE_URL" in capsys.readouterr().out

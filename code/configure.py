@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
-"""Process environment > project .env > legacy config.json; provider-scoped keys."""
+"""Engine config for any OpenAI-compatible Chat Completions service.
+
+Process environment > project .env > code/config.json. The Base URL and API
+key always come from the same source, so a key is never sent to an endpoint it
+was not configured for. Thinking parameters are mapped per provider by
+reasoning.py from the Base URL.
+"""
 import getpass
 import json
 import os
@@ -8,11 +14,14 @@ from urllib.parse import urlsplit
 
 from dotenv import dotenv_values
 
+import reasoning
+
 HERE = Path(__file__).resolve().parent
 CONFIG_PATH = HERE / "config.json"
 ENV_PATH = HERE.parent / ".env"
-SILICONFLOW_BASE_URL = "https://api.siliconflow.cn/v1"
-SILICONFLOW_MODEL = "deepseek-ai/DeepSeek-V4.1-Flash"
+DEFAULT_BASE_URL = "https://api.deepseek.com"
+DEFAULT_MODEL = "deepseek-flash"
+CONNECTION_VARIABLES = ("HEARTBOT_BASE_URL", "HEARTBOT_API_KEY")
 
 
 def normalize_base_url(url):
@@ -28,19 +37,11 @@ def normalize_base_url(url):
     return url
 
 
-def _provider_for_url(url):
-    host = (urlsplit(str(url)).hostname or "").lower()
-    return "siliconflow" if host in {"api.siliconflow.cn", "api.siliconflow.com"} else "openai"
-
-
-def _bool(value, name):
-    if isinstance(value, bool):
-        return value
-    if str(value).lower() in ("1", "true", "yes", "y"):
-        return True
-    if str(value).lower() in ("0", "false", "no", "n"):
-        return False
-    raise ValueError(f"{name} 应为 true 或 false")
+def normalize_effort(value):
+    effort = str(value).strip().lower()
+    if effort not in reasoning.EFFORTS:
+        raise ValueError("HEARTBOT_REASONING_EFFORT 应为 off、low、medium 或 high")
+    return effort
 
 
 def load_config():
@@ -52,51 +53,27 @@ def load_config():
             raise ValueError("无法读取 code/config.json，请检查 JSON 格式") from None
         if not isinstance(cfg, dict):
             raise ValueError("code/config.json 必须是 JSON 对象")
-    file_env = dotenv_values(ENV_PATH, interpolate=False)
-    env = {**file_env, **os.environ}
-    # Support the user's existing shell naming as well as the documented alias.
-    for suffix in ("API_KEY", "BASE_URL", "MODEL", "ROUTER_MODEL", "ENABLE_THINKING"):
-        for source in (os.environ, file_env):
-            value = source.get("SILICONFLOW_" + suffix) or source.get("SILICON_FLOW_" + suffix)
-            if value:
-                env["SILICONFLOW_" + suffix] = value
-                break
-    file_provider = cfg.get("provider") or _provider_for_url(cfg.get("base_url", ""))
-    provider = env.get("HEARTBOT_PROVIDER") or (
-        "siliconflow" if env.get("SILICONFLOW_API_KEY") else file_provider
-    )
-    provider = provider.strip().lower()
-    if provider not in {"siliconflow", "openai"}:
-        raise ValueError("HEARTBOT_PROVIDER 只支持 siliconflow 或 openai（兼容接口）")
-    # Switching provider must not reuse a different service's URL, model or secret.
-    selected = dict(cfg) if provider == file_provider else {}
-    prefix = "SILICONFLOW" if provider == "siliconflow" else "OPENAI"
-    default_base = SILICONFLOW_BASE_URL if provider == "siliconflow" else "https://api.openai.com/v1"
-    default_model = SILICONFLOW_MODEL if provider == "siliconflow" else "gpt-4o-mini"
-    selected.update(
-        provider=provider,
-        base_url=normalize_base_url(env.get(prefix + "_BASE_URL") or selected.get("base_url") or default_base),
-        api_key=env.get(prefix + "_API_KEY") or selected.get("api_key") or "",
-        model=env.get(prefix + "_MODEL") or selected.get("model") or default_model,
-    )
-    if not selected["api_key"].strip():
+    env = {**dotenv_values(ENV_PATH, interpolate=False), **os.environ}
+    # Either variable set means the environment owns the whole connection.
+    source = env if any(env.get(name) for name in CONNECTION_VARIABLES) else {
+        "HEARTBOT_BASE_URL": cfg.get("base_url"), "HEARTBOT_API_KEY": cfg.get("api_key"),
+    }
+    api_key = str(source.get("HEARTBOT_API_KEY") or "").strip()
+    if not api_key:
         return None
-    if provider == "openai" and _provider_for_url(selected["base_url"]) == "siliconflow":
-        raise ValueError("硅基流动地址请使用 HEARTBOT_PROVIDER=siliconflow 和 SILICONFLOW_API_KEY")
-    selected["router_model"] = env.get(prefix + "_ROUTER_MODEL") or selected.get("router_model") or selected["model"]
-    selected["timeout"] = float(env.get("HEARTBOT_TIMEOUT") or selected.get("timeout", 60))
-    selected["max_retries"] = int(env.get("HEARTBOT_MAX_RETRIES") or selected.get("max_retries", 1))
+    model = env.get("HEARTBOT_MODEL") or cfg.get("model") or DEFAULT_MODEL
+    selected = {
+        "base_url": normalize_base_url(source.get("HEARTBOT_BASE_URL") or DEFAULT_BASE_URL),
+        "api_key": api_key,
+        "model": model,
+        "router_model": env.get("HEARTBOT_ROUTER_MODEL") or cfg.get("router_model") or model,
+        "reasoning_effort": normalize_effort(
+            env.get("HEARTBOT_REASONING_EFFORT") or cfg.get("reasoning_effort") or reasoning.DEFAULT_EFFORT),
+        "timeout": float(env.get("HEARTBOT_TIMEOUT") or cfg.get("timeout", 60)),
+        "max_retries": int(env.get("HEARTBOT_MAX_RETRIES") or cfg.get("max_retries", 1)),
+    }
     if not 0 < selected["timeout"] <= 300 or not 0 <= selected["max_retries"] <= 5:
         raise ValueError("timeout 应为 (0, 300] 秒，max_retries 应为 0–5")
-    if provider == "siliconflow":
-        default_thinking = False if selected["model"] == SILICONFLOW_MODEL else None
-        thinking = env.get("SILICONFLOW_ENABLE_THINKING", selected.get("enable_thinking", default_thinking))
-        if thinking is not None and str(thinking).strip():
-            selected["enable_thinking"] = _bool(thinking, "SILICONFLOW_ENABLE_THINKING")
-        else:
-            selected.pop("enable_thinking", None)
-    if "thinking_disabled" in selected:
-        selected["thinking_disabled"] = _bool(selected["thinking_disabled"], "thinking_disabled")
     return selected
 
 
@@ -109,22 +86,15 @@ def save_config(cfg):
 
 
 def prompt_config():
-    print("晚风 HeartBot — 硅基流动 / OpenAI 兼容接口配置")
-    choice = input("服务 [1 硅基流动 / 2 其他 OpenAI 兼容接口，默认 1]: ").strip()
-    provider = "openai" if choice == "2" else "siliconflow"
-    default_base = SILICONFLOW_BASE_URL if provider == "siliconflow" else "https://api.openai.com/v1"
-    base = normalize_base_url(input(f"Base URL [{default_base}]: ").strip() or default_base)
+    print("晚风 HeartBot — OpenAI 兼容接口配置（DeepSeek、OpenRouter、硅基流动、OpenAI 等）")
+    base = normalize_base_url(input(f"Base URL [{DEFAULT_BASE_URL}]: ").strip() or DEFAULT_BASE_URL)
     key = getpass.getpass("API Key（不回显）: ").strip()
     if not key:
         raise ValueError("API Key 不能为空；本地兼容服务可填其要求的占位值")
-    default_model = SILICONFLOW_MODEL if provider == "siliconflow" else "gpt-4o-mini"
-    model = input(f"模型 ID [{default_model}，以平台可用列表为准]: ").strip() or default_model
-    cfg = {"provider": provider, "base_url": base, "api_key": key, "model": model}
-    if provider == "siliconflow":
-        if input("该模型支持关闭思考时，是否关闭？[y/N]: ").strip().lower() == "y":
-            cfg["enable_thinking"] = False
-    else:
-        cfg["thinking_disabled"] = input("是否使用 GLM thinking disabled 扩展？[y/N]: ").strip().lower() == "y"
+    model = input(f"模型 ID [{DEFAULT_MODEL}，以平台可用列表为准]: ").strip() or DEFAULT_MODEL
+    effort = normalize_effort(
+        input(f"思考强度 off/low/medium/high [{reasoning.DEFAULT_EFFORT}]: ").strip() or reasoning.DEFAULT_EFFORT)
+    cfg = {"base_url": base, "api_key": key, "model": model, "reasoning_effort": effort}
     save_config(cfg)
     return cfg
 
@@ -132,7 +102,7 @@ def prompt_config():
 if __name__ == "__main__":
     existing = load_config()
     if existing:
-        print(f"当前服务: {existing['provider']}，模型: {existing['model']}")
+        print(f"当前服务: {existing['base_url']}，模型: {existing['model']}")
         print("环境变量和项目 .env 优先于交互配置文件。")
         if input("重新写入文件配置？[y/N]: ").strip().lower() != "y":
             raise SystemExit(0)

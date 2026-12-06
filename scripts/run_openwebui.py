@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Run a pinned, localhost-only Open WebUI with the Wanfeng prompt and skills.
 
-The UI talks directly to SiliconFlow; this script only configures and starts it.
-It never reads .zshrc, stores provider keys, or accesses the old HeartBot database.
+The model connection (Base URL and API key) is entered in Open WebUI's admin
+settings and saved only in the local .openwebui database. This script passes no
+credentials or endpoints from the shell, never reads .zshrc and never accesses
+the old HeartBot database.
 """
 from __future__ import annotations
 
@@ -10,6 +12,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import re
 import secrets
 import socket
 import subprocess
@@ -23,21 +26,28 @@ import zipfile
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "code"))
-import configure
-from export_openwebui import build_bundle
+from export_openwebui import (DEFAULT_CONNECTION, FILTER_DESCRIPTION, FILTER_FILE,
+                              FILTER_ID, FILTER_NAME, build_bundle)
 
 VERSION = "0.13.5"
 RUNTIME = ROOT / ".openwebui"
 GENERATED = ROOT / "openwebui" / "generated"
 EXECUTABLE = ROOT / ".venv-openwebui" / "bin" / "open-webui"
+# Open WebUI reads dozens of *_API_KEY / *_BASE_URL variables (models, search,
+# speech, storage). None of them may reach it from the user's shell profile.
+CREDENTIAL_NAME = re.compile(r"(KEYS?|TOKENS?|SECRET|PASSWORD|BASE_URLS?|API_CONFIGS)$")
+PROVIDER_PREFIXES = ("OPENAI_", "OLLAMA_", "SILICONFLOW_", "SILICON_FLOW_", "HEARTBOT_",
+                     "DEEPSEEK_", "OPENROUTER_")
 
 
-def server_environment(config: dict, port: int, runtime: Path = RUNTIME) -> dict:
-    """Build explicit provider-scoped settings; caller owns secret-file creation."""
-    if config.get("provider") != "siliconflow":
-        raise ValueError("此入口使用硅基流动，请设置 HEARTBOT_PROVIDER=siliconflow")
-    env = dict(os.environ)
+def inherited_environment() -> dict:
+    return {name: value for name, value in os.environ.items()
+            if not CREDENTIAL_NAME.search(name) and not name.startswith(PROVIDER_PREFIXES)}
+
+
+def server_environment(port: int, runtime: Path) -> dict:
+    """Server settings without shell credentials; caller owns secret-file creation."""
+    env = inherited_environment()
     env.update({
         "DATA_DIR": str(runtime / "data"),
         "HF_HOME": str(runtime / "cache" / "huggingface"),
@@ -45,19 +55,15 @@ def server_environment(config: dict, port: int, runtime: Path = RUNTIME) -> dict
         "WEBUI_NAME": "晚风",
         "WEBUI_AUTH": "False",
         "ENABLE_SIGNUP": "False",
-        "ENABLE_PERSISTENT_CONFIG": "False",
+        # Admin-UI settings, the connection included, persist in the local
+        # database and win over these values, which only seed a first start.
+        "ENABLE_PERSISTENT_CONFIG": "True",
         "DEFAULT_LOCALE": "zh-CN",
         "DEFAULT_MODELS": "wanfeng",
         "ENABLE_OLLAMA_API": "False",
         "ENABLE_OPENAI_API": "True",
-        "OPENAI_API_BASE_URL": config["base_url"],
-        "OPENAI_API_BASE_URLS": config["base_url"],
-        "OPENAI_API_KEY": config["api_key"],
-        "OPENAI_API_KEYS": config["api_key"],
-        "OPENAI_API_CONFIGS": json.dumps({"0": {
-            "enable": True, "model_ids": [config["model"]],
-            "connection_type": "external",
-        }}),
+        # A prefilled connection without a key; the user edits it in the UI.
+        "OPENAI_API_BASE_URL": DEFAULT_CONNECTION,
         "ENABLE_SKILL_LAZY_LOADING": "True",
         # One skill-read round, then a final answer; Open WebUI defaults to 1024.
         "CHAT_RESPONSE_MAX_TOOL_CALL_ITERATIONS": "1",
@@ -91,7 +97,6 @@ def server_environment(config: dict, port: int, runtime: Path = RUNTIME) -> dict
         "DO_NOT_TRACK": "True",
         "SCARF_NO_ANALYTICS": "True",
         "CORS_ALLOW_ORIGIN": f"http://127.0.0.1:{port};http://localhost:{port}",
-        "AIOHTTP_CLIENT_TIMEOUT": str(int(config.get("timeout", 60))),
     })
     return env
 
@@ -168,7 +173,32 @@ def model_needs_sync(existing: dict, desired: dict) -> bool:
     return current_meta != target_meta
 
 
-def sync_resources(api: LocalAPI, bundle: Path, *, overwrite=False, model_id=None) -> dict:
+def sync_filter(api: LocalAPI, bundle: Path, counts: dict, *, overwrite=False):
+    """Install the reasoning filter; explicit sync also updates and re-enables it."""
+    content = (bundle / FILTER_FILE).read_text(encoding="utf-8")
+    form = {"id": FILTER_ID, "name": FILTER_NAME, "content": content,
+            "meta": {"description": FILTER_DESCRIPTION}}
+    # 0.13.5 answers an unknown function ID with 401, not 404: check the list first.
+    listed = api.request("/api/v1/functions/") or []
+    existing = (api.request(f"/api/v1/functions/id/{FILTER_ID}")
+                if any(item.get("id") == FILTER_ID for item in listed) else None)
+    if existing is None:
+        api.request("/api/v1/functions/create", form)
+        counts["created"] += 1
+        active = False  # Open WebUI creates functions disabled.
+    elif overwrite and (existing.get("content") != content or existing.get("name") != FILTER_NAME):
+        api.request(f"/api/v1/functions/id/{FILTER_ID}/update", form)
+        counts["updated"] += 1
+        active = existing.get("is_active")
+    else:
+        counts["kept"] += 1
+        # A regular start keeps a filter the user switched off in the UI.
+        active = existing.get("is_active") or not overwrite
+    if not active:
+        api.request(f"/api/v1/functions/id/{FILTER_ID}/toggle", {})
+
+
+def sync_resources(api: LocalAPI, bundle: Path, *, overwrite=False) -> dict:
     """Create missing resources; explicit sync may update only this bundle's IDs."""
     api.signin()
     counts = {"created": 0, "updated": 0, "kept": 0}
@@ -183,10 +213,12 @@ def sync_resources(api: LocalAPI, bundle: Path, *, overwrite=False, model_id=Non
             counts["updated"] += 1
         else:
             counts["kept"] += 1
+    sync_filter(api, bundle, counts, overwrite=overwrite)
     model = json.loads((bundle / "wanfeng-model.json").read_text(encoding="utf-8"))
-    if model_id:
-        model["base_model_id"] = model_id
     existing = api.request(f"/api/v1/models/model?id={quote(model['id'])}", missing_ok=True)
+    if existing and existing.get("base_model_id"):
+        # The base model belongs to the user's connection, chosen in the UI.
+        model["base_model_id"] = existing["base_model_id"]
     if existing is None:
         api.request("/api/v1/models/create", model)
         counts["created"] += 1
@@ -198,12 +230,35 @@ def sync_resources(api: LocalAPI, bundle: Path, *, overwrite=False, model_id=Non
     return counts
 
 
+def setup_hint(api: LocalAPI, port: int) -> str | None:
+    """Explain the one-time UI setup while no connection offers Wanfeng's base model."""
+    model = api.request("/api/v1/models/model?id=wanfeng", missing_ok=True) or {}
+    listed = api.request("/api/models")
+    entries = listed.get("data", []) if isinstance(listed, dict) else listed
+    available = {entry.get("id") for entry in entries if isinstance(entry, dict)}
+    base = model.get("base_model_id")
+    if base in available:
+        return None
+    return (
+        "首次使用还差两步：\n"
+        f"  1. 打开 http://127.0.0.1:{port}/admin/settings/connections ，在「OpenAI 接口」的连接里填写接口地址（Base URL）和 API 密钥"
+        "（只保存在本机 .openwebui/，不会进入仓库）。\n"
+        f"  2. 如果该服务没有晚风当前的基础模型 {base}，到 工作空间 → 模型 → 晚风 → 编辑，在「基础模型（来自）」里选择后保存。"
+    )
+
+
+def print_setup_hint(api: LocalAPI, port: int):
+    try:
+        hint = setup_hint(api, port)
+    except (URLError, OSError, RuntimeError):
+        return  # Advisory only: a slow model list must not stop the server.
+    if hint:
+        print(hint, flush=True)
+
+
 def serve(port: int):
     if not EXECUTABLE.exists():
         raise RuntimeError("先安装：uv venv --python 3.12 .venv-openwebui，然后 uv pip install --python .venv-openwebui/bin/python -r openwebui/requirements.txt")
-    config = configure.load_config()
-    if not config:
-        raise RuntimeError("没有硅基流动密钥；请从已加载 .zshrc 的终端启动，或填写项目 .env")
     with socket.socket() as sock:
         if sock.connect_ex(("127.0.0.1", port)) == 0:
             raise RuntimeError(f"本机端口 {port} 已占用；使用 --port 选择其他端口，或对已有实例执行 sync")
@@ -214,7 +269,7 @@ def serve(port: int):
         fd = os.open(secret_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
         with os.fdopen(fd, "w") as handle:
             handle.write(secrets.token_hex(32))
-    env = server_environment(config, port)
+    env = server_environment(port, RUNTIME)
     env["WEBUI_SECRET_KEY"] = secret_path.read_text().strip()
     process = subprocess.Popen([str(EXECUTABLE), "serve", "--host", "127.0.0.1", "--port", str(port)], env=env, cwd=RUNTIME)
     try:
@@ -231,8 +286,9 @@ def serve(port: int):
             time.sleep(0.5)
         else:
             raise RuntimeError("Open WebUI 启动超时")
-        counts = sync_resources(api, GENERATED, model_id=config["model"])
+        counts = sync_resources(api, GENERATED)
         print(f"晚风已就绪：http://127.0.0.1:{port}/?model=wanfeng；资源：{counts}", flush=True)
+        print_setup_hint(api, port)
         print("按 Ctrl+C 停止。修改源提示词后，另开终端运行同一脚本的 sync 命令。", flush=True)
         process.wait()
     except KeyboardInterrupt:
@@ -259,8 +315,9 @@ def main(argv=None):
         if args.command == "export":
             print(f"已生成可导入资源：{GENERATED}")
         elif args.command == "sync":
-            config = configure.load_config()
-            print(sync_resources(LocalAPI(args.port), GENERATED, overwrite=True, model_id=config["model"] if config else None))
+            api = LocalAPI(args.port)
+            print(sync_resources(api, GENERATED, overwrite=True))
+            print_setup_hint(api, args.port)
         else:
             serve(args.port)
     except (RuntimeError, ValueError, URLError, OSError) as exc:

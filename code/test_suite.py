@@ -3,7 +3,7 @@
 
 Examples:
     python code/test_suite.py
-    python code/test_suite.py --live --provider siliconflow
+    python code/test_suite.py --live
     python code/test_suite.py --live --suite behavior --judge
 
 Live tests use in-memory databases. They never delete or change heartbot.db.
@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 from pathlib import Path
 import sqlite3
 import subprocess
@@ -35,8 +34,6 @@ SCENARIOS = [
 
 
 def run_live(args: argparse.Namespace) -> int:
-    # Set before importing configure so .env cannot select a different provider.
-    os.environ["HEARTBOT_PROVIDER"] = args.provider
     import configure
     import heartbot
 
@@ -46,14 +43,11 @@ def run_live(args: argparse.Namespace) -> int:
         print(f"配置无效：{exc}", file=sys.stderr)
         return 2
     if not config or not config.get("api_key") or not config.get("model"):
-        print("缺少模型配置。请在项目 .env 配置 SILICONFLOW_API_KEY 和 SILICONFLOW_MODEL，或运行 python code/configure.py。", file=sys.stderr)
-        return 2
-    if args.provider == "siliconflow" and config.get("provider") not in (None, "siliconflow"):
-        print("当前配置不是硅基流动，请检查 HEARTBOT_PROVIDER 和 SILICONFLOW_*。", file=sys.stderr)
+        print("缺少模型配置。请在项目 .env 填写 HEARTBOT_BASE_URL、HEARTBOT_API_KEY 和 HEARTBOT_MODEL，或运行 python code/configure.py。", file=sys.stderr)
         return 2
 
     cases = SCENARIOS[:3] if args.suite == "smoke" else SCENARIOS
-    print(f"真实 API 测试：{args.provider} / {config['model']}，{len(cases)} 个合成场景（会产生服务商费用）。")
+    print(f"真实 API 测试：{config['base_url']} / {config['model']}，{len(cases)} 个合成场景（会产生服务商费用）。")
     reports = []
     for name, user, mood, acceptable in cases:
         # Each scenario starts clean and cannot contaminate the next one.
@@ -86,7 +80,7 @@ def run_live(args: argparse.Namespace) -> int:
     if args.output:
         report_path = Path(args.output).expanduser()
         report_path.parent.mkdir(parents=True, exist_ok=True)
-        report_path.write_text(json.dumps({"provider": args.provider, "model": config["model"], "suite": args.suite, "cases": reports}, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        report_path.write_text(json.dumps({"base_url": config["base_url"], "model": config["model"], "suite": args.suite, "cases": reports}, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         print(f"报告：{report_path}")
     return 0 if passed == len(reports) else 1
 
@@ -94,7 +88,6 @@ def run_live(args: argparse.Namespace) -> int:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--live", action="store_true", help="显式允许真实 API 请求；否则仅运行离线 pytest")
-    parser.add_argument("--provider", choices=("siliconflow", "openai"), default="siliconflow")
     parser.add_argument("--suite", choices=("smoke", "behavior"), default="smoke")
     parser.add_argument("--judge", action="store_true", help="额外调用模型评审每条回复，会增加费用")
     parser.add_argument("--output", help="保存合成对话 JSON 报告")

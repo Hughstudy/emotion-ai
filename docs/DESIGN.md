@@ -93,9 +93,9 @@ System prompt 的设计逻辑（每一句都有出处）：
 ## 6. 已实现并验证的东西
 
 - `heartbot.py`（9.7KB）：完整引擎 — 安全分类、三层记忆、巩固、GLM API（thinking disabled）、CLI。
-- `app.py` + `index.html`：Flask Web界面（手机友好），5个API（chat/bye/history/profile）。
+- `app.py` + `index.html`：Flask Web界面（手机友好），5个API（chat/bye/history/profile）。2026-12-06 已移除，界面统一改用 Open WebUI。
 - 测试矩阵（6轮真实API对话）全部通过预期：高情绪=纯共情短回复、反谄媚=对"我是烂人"温和反驳、低情绪=单个小步骤、跨会话记忆=正确引用人名/时长/事件、危机词=热线拦截。
-- 服务器当前运行在 `127.0.0.1:8899`（Pi5本地）。
+- 当时服务器运行在 `127.0.0.1:8899`（Pi5本地）；该 Flask 服务已随页面一起移除。
 
 ## 7. 从demo到产品的差距（诚实清单）
 

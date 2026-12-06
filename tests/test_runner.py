@@ -35,8 +35,8 @@ def test_default_runner_only_starts_offline_pytest(monkeypatch):
 def test_live_missing_credentials_exits_without_api(monkeypatch, capsys):
     runner = load_runner()
     monkeypatch.setattr(configure, "load_config", lambda: None)
-    assert runner.main(["--live", "--provider", "siliconflow"]) == 2
-    assert "SILICONFLOW_API_KEY" in capsys.readouterr().err
+    assert runner.main(["--live"]) == 2
+    assert "HEARTBOT_API_KEY" in capsys.readouterr().err
 
 
 def test_live_runner_uses_only_isolated_databases(monkeypatch, tmp_path):
@@ -44,7 +44,7 @@ def test_live_runner_uses_only_isolated_databases(monkeypatch, tmp_path):
     sentinel = tmp_path / "personal.db"
     sentinel.write_bytes(b"personal memories")
     monkeypatch.setattr(heartbot, "DB_PATH", str(sentinel))
-    monkeypatch.setattr(configure, "load_config", lambda: {"provider": "siliconflow", "api_key": "test-only", "model": "test-model"})
+    monkeypatch.setattr(configure, "load_config", lambda: {"base_url": "https://api.deepseek.com", "api_key": "test-only", "model": "test-model"})
     used_databases = []
 
     def fake_respond(conn, user, mood=None):

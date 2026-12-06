@@ -13,14 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import run_openwebui as launcher
 
-
-@pytest.fixture
-def config():
-    return {
-        "provider": "siliconflow", "api_key": "siliconflow-test-key",
-        "base_url": "https://api.siliconflow.cn/v1",
-        "model": "deepseek-ai/DeepSeek-V4.1-Flash", "timeout": 60,
-    }
+FILTER = launcher.FILTER_ID
 
 
 @pytest.fixture
@@ -29,21 +22,24 @@ def bundle(tmp_path):
         for name in ("hold-space", "small-step"):
             archive.writestr(f"{name}/SKILL.md", f"---\nname: {name}\ndescription: 陪伴技能\n---\n先倾听。\n")
     model = {
-        "id": "wanfeng", "name": "晚风", "base_model_id": "original-model",
-        "params": {"system": "温和倾听。", "custom_params": {"enable_thinking": False}},
-        "meta": {"description": "陪伴", "skillIds": ["hold-space", "small-step"]},
+        "id": "wanfeng", "name": "晚风", "base_model_id": "default-model",
+        "params": {"system": "温和倾听。", "max_tokens": 2048},
+        "meta": {"description": "陪伴", "skillIds": ["hold-space", "small-step"], "filterIds": [FILTER]},
         "is_active": True, "access_grants": [],
     }
     (tmp_path / "wanfeng-model.json").write_text(json.dumps(model), encoding="utf-8")
+    (tmp_path / launcher.FILTER_FILE).write_text('"""\ntitle: test\n"""\nclass Filter:\n    pass\n', encoding="utf-8")
     return tmp_path
 
 
 class FakeAPI:
-    """Mimic 0.13.5's flat SkillDetailResponse and default-filled ModelMeta."""
+    """Mimic 0.13.5's flat SkillDetailResponse, default-filled ModelMeta and functions API."""
 
     def __init__(self):
         self.skills = {}
         self.models = {}
+        self.functions = {}
+        self.available = []
         self.writes = []
         self.signins = 0
 
@@ -56,12 +52,33 @@ class FakeAPI:
                 value = self.skills.get(path.rsplit("/", 1)[1])
             elif path.startswith("/api/v1/models/model?"):
                 value = self.models.get(parse_qs(urlsplit(path).query)["id"][0])
+            elif path == "/api/v1/functions/":
+                return [{key: value for key, value in function.items() if key != "content"}
+                        for function in self.functions.values()]
+            elif path.startswith("/api/v1/functions/id/"):
+                value = self.functions.get(path.rsplit("/", 1)[1])
+                if value is None:  # 0.13.5 reports an unknown function as 401.
+                    raise RuntimeError(f"Open WebUI API {path} 返回 HTTP 401")
+            elif path == "/api/models":
+                value = {"data": [{"id": model_id} for model_id in self.available]}
             else:
                 raise AssertionError(path)
             assert value is not None or missing_ok
             return deepcopy(value)
         self.writes.append((path, deepcopy(data)))
         value = deepcopy(data)
+        if path.startswith("/api/v1/functions/"):
+            if path == "/api/v1/functions/create":
+                assert value["id"] not in self.functions
+                self.functions[value["id"]] = {**value, "type": "filter", "is_active": False, "is_global": False}
+            elif path.endswith("/toggle"):
+                function = self.functions[path.split("/")[-2]]
+                function["is_active"] = not function["is_active"]
+            elif path.endswith("/update"):
+                self.functions[path.split("/")[-2]].update(value)
+            else:
+                raise AssertionError(path)
+            return deepcopy(self.functions[path.split("/")[-2]] if "/id/" in path else self.functions[value["id"]])
         value.update(user_id="local-admin", created_at=1, updated_at=2, write_access=True)
         if path.startswith("/api/v1/skills/"):
             previous = self.skills.get(value["id"])
@@ -84,23 +101,27 @@ class FakeAPI:
         return deepcopy(value)
 
 
-def test_server_environment_overrides_foreign_provider_and_disables_extra_generation(monkeypatch, config, tmp_path):
-    foreign = {
+def test_server_environment_passes_no_shell_credentials_and_persists_ui_settings(monkeypatch, tmp_path):
+    inherited = {
         "OPENAI_API_KEY": "unrelated-key", "OPENAI_API_KEYS": "unrelated-key;another-key",
         "OPENAI_API_BASE_URL": "https://unrelated.invalid/v1",
         "OPENAI_API_BASE_URLS": "https://unrelated.invalid/v1",
         "OPENAI_API_CONFIGS": '{"0":{"model_ids":["expensive-model"]}}',
+        "SILICON_FLOW_API_KEY": "old-provider-key", "HEARTBOT_API_KEY": "engine-key",
+        "GEMINI_API_KEY": "gemini-key", "TAVILY_API_KEY": "search-key", "GITHUB_TOKEN": "repo-token",
         "WEBUI_AUTH": "True", "ENABLE_TITLE_GENERATION": "True",
+        "PATH": "/usr/bin:/bin", "HOME": "/Users/test",
     }
-    for key, value in foreign.items():
+    for key, value in inherited.items():
         monkeypatch.setenv(key, value)
-    env = launcher.server_environment(config, 8123, tmp_path)
-    assert env["OPENAI_API_KEY"] == env["OPENAI_API_KEYS"] == config["api_key"]
-    assert env["OPENAI_API_BASE_URL"] == env["OPENAI_API_BASE_URLS"] == config["base_url"]
-    connection = json.loads(env["OPENAI_API_CONFIGS"])["0"]
-    assert connection["model_ids"] == [config["model"]]
-    assert config["api_key"] not in env["OPENAI_API_CONFIGS"]
-    assert env["WEBUI_AUTH"] == env["ENABLE_PERSISTENT_CONFIG"] == "False"
+    env = launcher.server_environment(8123, tmp_path)
+    leaked = [value for key, value in inherited.items() if "KEY" in key or "TOKEN" in key or "unrelated" in value]
+    assert not [value for value in env.values() if any(secret in value for secret in leaked)]
+    assert not {"OPENAI_API_KEY", "OPENAI_API_KEYS", "OPENAI_API_BASE_URLS", "OPENAI_API_CONFIGS"} & env.keys()
+    assert env["OPENAI_API_BASE_URL"] == launcher.DEFAULT_CONNECTION
+    assert env["PATH"] == "/usr/bin:/bin" and env["HOME"] == "/Users/test"
+    assert env["ENABLE_PERSISTENT_CONFIG"] == "True"
+    assert env["WEBUI_AUTH"] == "False"
     assert env["CORS_ALLOW_ORIGIN"] == "http://127.0.0.1:8123;http://localhost:8123"
     assert env["RAG_EMBEDDING_MODEL"] == env["WHISPER_MODEL"] == ""
     assert env["OFFLINE_MODE"] == env["ENABLE_SKILL_LAZY_LOADING"] == "True"
@@ -110,39 +131,48 @@ def test_server_environment_overrides_foreign_provider_and_disables_extra_genera
                 "ENABLE_RETRIEVAL_QUERY_GENERATION", "ENABLE_MEMORY_BACKGROUND_REVIEW", "ENABLE_MEMORIES"):
         assert env[key] == "False"
     assert launcher.os.environ["OPENAI_API_KEY"] == "unrelated-key"
-    with pytest.raises(ValueError, match="siliconflow"):
-        launcher.server_environment({**config, "provider": "openai"}, 8123, tmp_path)
 
 
 def test_first_boot_creates_resources_and_regular_restart_preserves_edits(bundle):
     api = FakeAPI()
-    assert launcher.sync_resources(api, bundle, model_id="selected-model") == {"created": 3, "updated": 0, "kept": 0}
-    assert api.models["wanfeng"]["base_model_id"] == "selected-model"
+    assert launcher.sync_resources(api, bundle) == {"created": 4, "updated": 0, "kept": 0}
     assert [path for path, _ in api.writes] == [
-        "/api/v1/skills/create", "/api/v1/skills/create", "/api/v1/models/create",
+        "/api/v1/skills/create", "/api/v1/skills/create", "/api/v1/functions/create",
+        f"/api/v1/functions/id/{FILTER}/toggle", "/api/v1/models/create",
     ]
+    assert api.functions[FILTER]["is_active"] is True
+    assert api.models["wanfeng"]["meta"]["filterIds"] == [FILTER]
     api.skills["hold-space"]["content"] = "用户编辑的技能"
     api.models["wanfeng"]["params"]["system"] = "用户编辑的提示词"
-    snapshot = deepcopy((api.skills, api.models))
+    api.models["wanfeng"]["base_model_id"] = "user-chosen-model"
+    api.functions[FILTER]["is_active"] = False  # Switched off in the UI.
+    snapshot = deepcopy((api.skills, api.models, api.functions))
     api.writes.clear()
-    assert launcher.sync_resources(api, bundle, model_id="changed-config-model") == {"created": 0, "updated": 0, "kept": 3}
+    assert launcher.sync_resources(api, bundle) == {"created": 0, "updated": 0, "kept": 4}
     assert not api.writes
-    assert (api.skills, api.models) == snapshot
+    assert (api.skills, api.models, api.functions) == snapshot
 
 
-def test_explicit_sync_updates_changed_values_once_and_uses_skill_version(bundle):
+def test_explicit_sync_updates_content_but_keeps_the_chosen_base_model(bundle):
     api = FakeAPI()
     launcher.sync_resources(api, bundle)
     api.skills["hold-space"]["content"] = "旧内容"
     previous_version = api.skills["hold-space"]["version_id"]
     api.models["wanfeng"]["params"]["system"] = "旧提示词"
+    api.models["wanfeng"]["base_model_id"] = "user-chosen-model"
+    api.functions[FILTER]["content"] = "旧过滤器"
+    api.functions[FILTER]["is_active"] = False
     api.writes.clear()
-    assert launcher.sync_resources(api, bundle, overwrite=True) == {"created": 0, "updated": 2, "kept": 1}
-    assert api.writes[0][0] == "/api/v1/skills/id/hold-space/update"
+    assert launcher.sync_resources(api, bundle, overwrite=True) == {"created": 0, "updated": 3, "kept": 1}
+    paths = [path for path, _ in api.writes]
+    assert paths == ["/api/v1/skills/id/hold-space/update", f"/api/v1/functions/id/{FILTER}/update",
+                     f"/api/v1/functions/id/{FILTER}/toggle", "/api/v1/models/model/update"]
     assert api.writes[0][1]["expected_version_id"] == previous_version
-    assert api.writes[1][0] == "/api/v1/models/model/update"
+    assert api.models["wanfeng"]["base_model_id"] == "user-chosen-model"
+    assert api.models["wanfeng"]["params"]["system"] == "温和倾听。"
+    assert api.functions[FILTER]["is_active"] is True
     api.writes.clear()
-    assert launcher.sync_resources(api, bundle, overwrite=True) == {"created": 0, "updated": 0, "kept": 3}
+    assert launcher.sync_resources(api, bundle, overwrite=True) == {"created": 0, "updated": 0, "kept": 4}
     assert not api.writes
 
 
@@ -155,18 +185,38 @@ def test_comparison_preserves_api_managed_fields_but_detects_nested_changes(bund
     existing["meta"]["voice_avatar"] = {"file_id": "user-avatar"}
     existing["params"]["model_controls"] = {"thinking": {"default": "off"}}
     assert not launcher.model_needs_sync(existing, desired)
-    existing["params"]["custom_params"]["enable_thinking"] = True
+    existing["params"]["custom_params"] = {"enable_thinking": True}
     assert launcher.model_needs_sync(existing, desired)
-    existing["params"]["custom_params"]["enable_thinking"] = False
-    existing["meta"]["skillIds"].append("unexpected-skill")
+    del existing["params"]["custom_params"]
+    existing["meta"]["filterIds"] = []
     assert launcher.model_needs_sync(existing, desired)
 
 
-def test_server_and_api_only_use_loopback(monkeypatch, config, tmp_path):
+def test_setup_hint_only_until_a_connection_offers_the_base_model(bundle):
+    api = FakeAPI()
+    launcher.sync_resources(api, bundle)
+    hint = launcher.setup_hint(api, 8123)
+    assert "http://127.0.0.1:8123/admin/settings/connections" in hint
+    assert "default-model" in hint
+    api.available = ["other-model", "default-model"]
+    assert launcher.setup_hint(api, 8123) is None
+
+
+def test_setup_hint_never_breaks_start(monkeypatch, capsys):
+    def slow(*args):
+        raise TimeoutError("model list timed out")
+
+    monkeypatch.setattr(launcher, "setup_hint", slow)
+    launcher.print_setup_hint(object(), 8123)
+    assert capsys.readouterr().out == ""
+
+
+def test_server_and_api_only_use_loopback(monkeypatch, tmp_path):
     executable = tmp_path / "open-webui"
     executable.touch()
     runtime = tmp_path / "runtime"
     calls = []
+    monkeypatch.setenv("OPENAI_API_KEY", "shell-secret")
 
     class Socket:
         def __enter__(self):
@@ -191,17 +241,20 @@ def test_server_and_api_only_use_loopback(monkeypatch, config, tmp_path):
 
     monkeypatch.setattr(launcher, "EXECUTABLE", executable)
     monkeypatch.setattr(launcher, "RUNTIME", runtime)
-    monkeypatch.setattr(launcher.configure, "load_config", lambda: config)
     monkeypatch.setattr(launcher.socket, "socket", Socket)
     monkeypatch.setattr(launcher.subprocess, "Popen", lambda command, **kwargs: calls.append((command, kwargs)) or Process())
     monkeypatch.setattr(launcher.LocalAPI, "request", lambda self, path: {"status": True})
-    monkeypatch.setattr(launcher, "sync_resources", lambda *args, **kwargs: {"created": 3})
+    monkeypatch.setattr(launcher, "sync_resources", lambda *args, **kwargs: {"created": 4})
+    monkeypatch.setattr(launcher, "setup_hint", lambda *args: None)
     launcher.serve(8123)
     command, kwargs = calls[0]
     assert command == [str(executable), "serve", "--host", "127.0.0.1", "--port", "8123"]
     assert kwargs["cwd"] == runtime
+    # Every state path follows the runtime folder, the database included.
+    assert kwargs["env"]["DATA_DIR"] == str(runtime / "data")
+    assert kwargs["env"]["XDG_CACHE_HOME"] == str(runtime / "cache")
+    assert "shell-secret" not in json.dumps(kwargs["env"])
     assert launcher.LocalAPI(8123).base == "http://127.0.0.1:8123"
-    assert config["api_key"] not in command
     assert (runtime / "secret.key").stat().st_mode & 0o777 == 0o600
 
 

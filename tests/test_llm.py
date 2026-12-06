@@ -14,9 +14,9 @@ CHAT_MODEL = llm.ChatOpenAI
 
 def setup_transport(monkeypatch, handler, **overrides):
     config = {
-        "provider": "siliconflow", "api_key": "test-only-key",
-        "base_url": "https://api.siliconflow.cn/v1", "model": "dialogue-model",
-        "router_model": "cheap-router-model", "max_retries": 0,
+        "api_key": "test-only-key", "base_url": "https://api.siliconflow.cn/v1",
+        "model": "dialogue-model", "router_model": "cheap-router-model",
+        "reasoning_effort": "low", "max_retries": 0,
         **overrides,
     }
     monkeypatch.setattr(configure, "load_config", lambda: config)
@@ -31,20 +31,23 @@ def completion(content="收到。", **message_extra):
             "usage": {"prompt_tokens": 10, "completion_tokens": 3, "total_tokens": 13}}
 
 
-def test_siliconflow_wire_format_and_history(monkeypatch):
-    requests = []
-
+def capture(requests, content="收到。", **message_extra):
     def handler(request):
         requests.append(request)
-        return httpx.Response(200, json=completion())
+        return httpx.Response(200, json=completion(content, **message_extra))
+    return handler
 
-    with setup_transport(monkeypatch, handler, enable_thinking=False):
+
+def test_wire_format_and_history(monkeypatch):
+    requests = []
+    with setup_transport(monkeypatch, capture(requests), reasoning_effort="off"):
         reply = CHAT("system rules", [{"role": "user", "content": "previous message"}, {"role": "assistant", "content": "previous reply"}], "current message", max_tokens=512)
     assert reply == "收到。"
     assert str(requests[0].url) == "https://api.siliconflow.cn/v1/chat/completions"
     body = json.loads(requests[0].content)
     assert body["model"] == "dialogue-model"
     assert body["max_tokens"] == 512
+    assert body["temperature"] == 0.7
     assert "max_completion_tokens" not in body
     assert body["enable_thinking"] is False
     assert "thinking" not in body
@@ -55,14 +58,9 @@ def test_siliconflow_wire_format_and_history(monkeypatch):
 @pytest.mark.parametrize("purpose", ["router", "mood"])
 def test_router_and_mood_use_cheaper_model(monkeypatch, purpose):
     requests = []
-
-    def handler(request):
-        requests.append(json.loads(request.content))
-        return httpx.Response(200, json=completion("low"))
-
-    with setup_transport(monkeypatch, handler):
+    with setup_transport(monkeypatch, capture(requests, "low")):
         CHAT("classify", [], "message", purpose=purpose)
-    assert requests[0]["model"] == "cheap-router-model"
+    assert json.loads(requests[0].content)["model"] == "cheap-router-model"
 
 
 def test_reasoning_only_response_is_never_returned_to_user(monkeypatch):
@@ -88,14 +86,60 @@ def test_provider_error_body_is_not_exposed(monkeypatch):
     assert secret not in str(caught.value)
 
 
-def test_glm_extension_is_provider_specific(monkeypatch):
-    requests = []
-
-    def handler(request):
-        requests.append(json.loads(request.content))
-        return httpx.Response(200, json=completion())
-
-    with setup_transport(monkeypatch, handler, provider="openai", thinking_disabled=True, enable_thinking=False):
+def test_missing_configuration_names_the_variables(monkeypatch):
+    monkeypatch.setattr(configure, "load_config", lambda: None)
+    with pytest.raises(RuntimeError, match="HEARTBOT_API_KEY"):
         CHAT("system", [], "message")
-    assert requests[0]["thinking"] == {"type": "disabled"}
-    assert "enable_thinking" not in requests[0]
+
+
+def test_dialogue_thinks_at_the_configured_effort(monkeypatch):
+    requests = []
+    with setup_transport(monkeypatch, capture(requests, "可见回复", reasoning_content="private hidden reasoning")):
+        reply = CHAT("system", [], "message")
+    assert reply == "可见回复"
+    body = json.loads(requests[0].content)
+    assert body["enable_thinking"] is True
+    assert body["reasoning_effort"] == "low"
+
+
+@pytest.mark.parametrize("purpose", ["router", "mood", "memory", "evaluator"])
+def test_classification_routing_and_memory_never_think(monkeypatch, purpose):
+    requests = []
+    with setup_transport(monkeypatch, capture(requests, "low"), reasoning_effort="high"):
+        CHAT("classify", [], "message", purpose=purpose)
+    body = json.loads(requests[0].content)
+    assert body["enable_thinking"] is False
+    assert "reasoning_effort" not in body
+
+
+def test_deepseek_fields_follow_the_base_url(monkeypatch):
+    requests = []
+    with setup_transport(monkeypatch, capture(requests), base_url="https://api.deepseek.com"):
+        CHAT("system", [], "message")
+        CHAT("classify", [], "message", purpose="router")
+    dialogue, router = (json.loads(request.content) for request in requests)
+    assert str(requests[0].url) == "https://api.deepseek.com/chat/completions"
+    assert dialogue["thinking"] == {"type": "enabled"} and dialogue["reasoning_effort"] == "low"
+    assert router["thinking"] == {"type": "disabled"} and "reasoning_effort" not in router
+    assert "enable_thinking" not in dialogue
+
+
+def test_openai_reasoning_model_gets_its_token_field_and_no_temperature(monkeypatch):
+    requests = []
+    with setup_transport(monkeypatch, capture(requests), base_url="https://api.openai.com/v1",
+                         model="gpt-5.2-mini"):
+        CHAT("system", [], "message", max_tokens=300)
+    body = json.loads(requests[0].content)
+    assert body["reasoning_effort"] == "low"
+    assert body["max_completion_tokens"] == 300
+    assert "max_tokens" not in body and "temperature" not in body
+
+
+def test_unknown_host_gets_the_standard_field_only_when_thinking(monkeypatch):
+    requests = []
+    with setup_transport(monkeypatch, capture(requests), base_url="http://localhost:8000/v1"):
+        CHAT("system", [], "message")
+        CHAT("classify", [], "message", purpose="router")
+    dialogue, router = (json.loads(request.content) for request in requests)
+    assert dialogue["reasoning_effort"] == "low"
+    assert not {"reasoning_effort", "reasoning", "enable_thinking", "thinking"} & router.keys()

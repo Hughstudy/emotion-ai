@@ -39,15 +39,12 @@ def artifact_hashes():
     return {str(path.relative_to(ROOT)): hashlib.sha256(path.read_bytes()).hexdigest() for path in paths}
 
 
-def apply_thinking_policy(config):
-    """Do not send a hybrid-thinking switch to Qwen's native Instruct model."""
-    cfg = dict(config)
-    model = cfg["model"]
-    if "Qwen3-30B-A3B-Instruct-2507" in model:
-        cfg.pop("enable_thinking", None)
-    elif model.startswith(("Qwen/Qwen3.5-", "Qwen/Qwen3-8B")):
-        cfg["enable_thinking"] = False
-    return cfg
+def benchmark_effort(model, effort):
+    """Qwen3.5 and Qwen3-8B replies are measured without thinking.
+
+    Instruct models need no rule: reasoning.py sends them no thinking switch.
+    """
+    return "off" if model.startswith(("Qwen/Qwen3.5-", "Qwen/Qwen3-8B")) else effort
 
 
 class Measurements:
@@ -68,10 +65,11 @@ class Measurements:
             max_tokens=min(max_tokens, self.reply_tokens), purpose=purpose,
         )
 
-    def create_model(self, config, temperature=0.7, max_tokens=1500):
+    def create_model(self, config, temperature=0.7, max_tokens=1500, *, effort="off"):
         recorder = self
-        effective = apply_thinking_policy({**config, "max_retries": 0})
-        model = self.original_create(effective, temperature, max_tokens)
+        effective = {**config, "max_retries": 0}
+        effort = benchmark_effort(effective["model"], effort)
+        model = self.original_create(effective, temperature, max_tokens, effort=effort)
 
         class MeasuredModel:
             def invoke(self, messages):
@@ -79,7 +77,7 @@ class Measurements:
                     raise RuntimeError("Benchmark model-call limit reached")
                 record = {"model": effective["model"], "purpose": recorder.purpose,
                           "temperature": temperature, "max_tokens": max_tokens,
-                          "enable_thinking": effective.get("enable_thinking"),
+                          "reasoning_effort": effort,
                           "input_tokens": None, "output_tokens": None, "total_tokens": None,
                           "finish_reason": None, "latency_seconds": None, "error_type": None}
                 recorder.calls.append(record)
@@ -129,14 +127,15 @@ def main(argv=None):
     import configure
     import heartbot
     import llm
+    import reasoning
 
     try:
         base_config = configure.load_config()
     except (ValueError, RuntimeError):
         print("模型配置无效，请检查项目 .env 或环境变量。")
         return 2
-    if not base_config or base_config.get("provider") != "siliconflow":
-        print("需要硅基流动配置：HEARTBOT_PROVIDER=siliconflow 及 SILICONFLOW_API_KEY（也支持 SILICON_FLOW_API_KEY）。")
+    if not base_config or reasoning.provider_for(base_config["base_url"]) != "siliconflow":
+        print("候选模型是硅基流动的模型 ID：请设置 HEARTBOT_BASE_URL=https://api.siliconflow.cn/v1 和 HEARTBOT_API_KEY。")
         return 2
     stamp = datetime.now(ZoneInfo("Asia/Singapore"))
     output = Path(args.output) if args.output else ROOT / "test-results" / f"model-benchmark-{stamp:%Y%m%d-%H%M%S}.json"

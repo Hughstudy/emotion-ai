@@ -22,3 +22,6 @@ __pycache__/
 *.db-wal
 *.db-shm
 test-results/
+
+# eval runs (transcripts, verdicts, logs): local review only, not synced
+evals/runs/

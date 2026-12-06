@@ -1,6 +1,6 @@
 # Open WebUI 主入口
 
-本入口把“晚风”作为 Open WebUI 中的一个模型配置：现成聊天界面管理会话，主提示词规定陪伴行为，Markdown skills 提供按需读取的方法，硅基流动负责模型推理。启动脚本只配置本机实例并导入资源，不转发每轮对话，也不调用原来的 LangGraph 引擎。
+本入口把“晚风”作为 Open WebUI 中的一个模型配置：现成聊天界面管理会话，主提示词规定陪伴行为，Markdown skills 提供按需读取的方法，模型推理交给你在界面里配置的 OpenAI 兼容服务。启动脚本只配置本机实例并导入资源，不转发每轮对话，也不调用原来的 LangGraph 引擎。
 
 ## 安装与启动
 
@@ -29,40 +29,55 @@ uv run python scripts/run_openwebui.py start --port 8081
 
 其他命令操作同一个实例时，需要使用相同的 `--port`。脚本不会接管其他已经占用该端口的服务。
 
-## 服务商与密钥
+## 模型服务与密钥
 
-默认模型是 `deepseek-ai/DeepSeek-V4.1-Flash`，使用硅基流动的 OpenAI 兼容接口：`https://api.siliconflow.cn/v1`。
+连接在 Open WebUI 自己的管理界面里填写：**设置 → 管理员 → 外部连接**（`/admin/settings/connections`）。首次启动时预填一条没有密钥的 `https://api.deepseek.com`，点开后填「API 密钥」即可；用其他服务时把「接口地址」改成它的 Base URL，或另外添加一条连接。
 
-以下两种命名都支持：
+- 启动脚本设置 `ENABLE_PERSISTENT_CONFIG=True`：界面里保存的连接、密钥和其他管理设置写入 `.openwebui/data/` 的数据库，重启后以数据库为准。脚本里的环境变量只在第一次启动时作为默认值。
+- 脚本从子进程环境里去掉所有名字以 `KEY`、`TOKEN`、`SECRET`、`PASSWORD`、`BASE_URL` 结尾的变量，以及 `OPENAI_*`、`SILICONFLOW_*`、`HEARTBOT_*` 等前缀的变量。`.zshrc` 里导出的密钥不会被 Open WebUI 当成连接，也不会因此被发送给任何服务。脚本不读取 `.env`。
+- 晚风的基础模型默认是 DeepSeek 官方的 `deepseek-flash`（DeepSeek-V4.1-Flash）。换服务后，到 工作空间 → 模型 → 晚风 → 编辑，在「基础模型（来自）」里选择；`start` 和 `sync` 都会保留这个选择。
+- 终端里的「首次使用还差两步」提示表示：现有连接里还没有晚风当前的基础模型。
 
-| 推荐名称 | 兼容已有 shell 名称 |
-|---|---|
-| `SILICONFLOW_API_KEY` | `SILICON_FLOW_API_KEY` |
-| `SILICONFLOW_BASE_URL` | `SILICON_FLOW_BASE_URL` |
-| `SILICONFLOW_MODEL` | `SILICON_FLOW_MODEL` |
+生成的“晚风”模型配置使用：
 
-配置读取优先级是进程环境、仓库根目录 `.env`、旧 `code/config.json`；服务商密钥按服务区分，不会把 `OPENAI_API_KEY` 当成硅基流动密钥。
-
-程序不会自动执行 `.zshrc`。已经在 `.zshrc` 中导出变量的用户，从加载过这些变量的终端启动即可。也可以将 `.env.example` 复制为 `.env`，填入本机配置。不要把真实密钥写进 `openwebui/generated/` 或提交到 Git。
-
-Open WebUI 入口要求 `HEARTBOT_PROVIDER=siliconflow`。`SILICONFLOW_ROUTER_MODEL` 与 `HEARTBOT_MAX_RETRIES` 属于旧 Python 引擎设置，不控制这里的原生技能调用。生成的“晚风”模型配置使用：
-
-- `temperature: 0.7`
-- `max_tokens: 800`
+- `max_tokens: 2048`：推理模型的隐藏思考也计入这个上限，给 low 档留出余量。
 - `function_calling: native`
-- `custom_params.enable_thinking: false`
+- 不设置 `temperature`：思考模式会忽略它，OpenAI 推理模型会拒绝它。需要时可在模型的「高级参数」里自行添加。
+- `filterIds: ["wanfeng_reasoning"]`：挂上下面的思考强度过滤器。
 
-这些参数可在 Workspace 的模型编辑器中调整。`sync` 会将项目管理的参数恢复为仓库生成值。更换模型时，先修改 `SILICONFLOW_MODEL`，重启服务以刷新连接允许的模型 ID，再执行 `sync` 更新“晚风”的基础模型。其他模型是否支持 `enable_thinking`、原生工具调用等参数，需要单独核实。
+## 思考强度过滤器
+
+各家服务开启思考的字段不同，同一个字段发错地方还可能报 400。仓库生成一个 Open WebUI 过滤器函数 `wanfeng_reasoning`（界面名「晚风思考强度」），按请求实际使用的连接 Base URL 换算参数。映射规则在 [`code/reasoning.py`](../code/reasoning.py)，命令行引擎也用同一份；导出时与 [`openwebui/reasoning_filter.py`](../openwebui/reasoning_filter.py) 合并成单文件 `openwebui/generated/wanfeng_reasoning.py`。
+
+| 服务（按 Base URL 主机识别） | low / medium / high | off |
+|---|---|---|
+| `api.openai.com` | 推理模型（o 系列、GPT-5 及以后）：`reasoning_effort`；连接为 Responses 接口时用 `reasoning.effort`；GPT-4o、GPT-4.1 和 chat 别名不发 | GPT-5.1–5.x 发 `none`，其他推理模型发最低的 `low` |
+| `openrouter.ai` | `reasoning: {effort}` | `reasoning: {effort: "none"}` |
+| `api.siliconflow.cn` / `.com` | `enable_thinking: true` + `reasoning_effort`；Instruct 模型不发 | `enable_thinking: false` |
+| `api.deepseek.com` | `thinking: {type: "enabled"}` + `reasoning_effort` | `thinking: {type: "disabled"}` |
+| 阿里云百炼（`dashscope*.aliyuncs.com`、`*.maas.aliyuncs.com`） | `enable_thinking: true` + `reasoning_effort`；Instruct 模型不发 | `enable_thinking: false` |
+| 火山方舟（`*.volces.com`） | `thinking: {type: "enabled"}` + `reasoning_effort` | `thinking: {type: "disabled"}` |
+| 智谱（`open.bigmodel.cn`、`api.z.ai`） | 同上；medium 改为 high（GLM-5.3/5.4 只接受 low、high、max） | `thinking: {type: "disabled"}` |
+| 其他主机 | 标准字段 `reasoning_effort` | 不发送（没有通用的关闭方式） |
+
+规则依据各家 2026-12-06 的官方文档。每次请求，过滤器先删掉请求里所有与思考有关的字段（`reasoning_effort`、`reasoning`、`enable_thinking`、`thinking`、`thinking_budget`），再写入上表的字段。OpenAI 推理模型在开启思考时不接受 `temperature`、`top_p`，过滤器会一并去掉。
+
+- **默认强度**：`/admin/functions` → 「晚风思考强度」→ 齿轮（配置项）→ `effort`，默认 `low`。`sync` 更新过滤器代码，不改这个设置。
+- **单个对话**：在「对话高级设置」里设置 Reasoning Effort，过滤器把 off/low/medium/high（以及 none）按上表换算。其他值（如 `xhigh`）原样发送，留给支持它的服务。
+- **DeepSeek 工具调用**：DeepSeek 思考模式要求带工具调用的 assistant 消息附 `reasoning_content`。Open WebUI 0.13.5 只对 Provider 为 llama.cpp 的连接附这个字段，而且技能清单是在所有过滤器钩子之后才以工具调用的形式插入首个请求的。因此请求发往 DeepSeek 官方且开启思考时，过滤器会把本次请求的模型标为 llama.cpp 回放格式，不需要手动改连接的 Provider；它的 `request` 钩子还会给后续工具轮补上空的 `reasoning_content`。
+- **OpenAI 带工具**：GPT-5.4 起，Chat Completions 带工具时只接受 `none`，`request` 钩子会自动改为 `none`。GPT-6 系列的工具调用需要 Responses 接口，可在连接的「接口类型」里切换。
+- 某个模型报 400、提示不支持思考参数时，先把 `effort` 改成 off；仍然报错，就在「函数」页面关掉过滤器。
 
 ## 首次导入与重复启动
 
 每次 `start` 都会先从源文件重新生成导入资源，再启动专用的本机 Open WebUI。服务就绪后，脚本通过本机 API：
 
 1. 创建缺失的 14 个技能。
-2. 创建缺失的“晚风”模型配置，基础模型使用当前硅基流动配置。
-3. 将这些技能绑定到“晚风”，启用原生技能读取能力。
+2. 创建并启用缺失的「晚风思考强度」过滤器。
+3. 创建缺失的“晚风”模型配置（默认基础模型 `deepseek-flash`），绑定这些技能和过滤器，启用原生技能读取能力。
+4. 如果现有连接里还没有晚风的基础模型，打印首次使用提示。
 
-普通启动**只补缺失资源**。如果同 ID 的模型或技能已经存在，启动时保留其内容，因此在界面上调过的提示词不会因为重启被覆盖。
+普通启动**只补缺失资源**。如果同 ID 的模型、技能或过滤器已经存在，启动时保留其内容（包括在界面里关掉的过滤器），因此在界面上调过的提示词不会因为重启被覆盖。
 
 本机实例默认免登录，脚本只会初始化认证关闭的专用实例；它不会登录另一个需要认证的已有 Open WebUI。此模式用于个人本机开发，不是多人部署配置。
 
@@ -80,7 +95,7 @@ uv run python scripts/run_openwebui.py sync
 uv run python scripts/run_openwebui.py sync --port 8081
 ```
 
-`sync` 重新导出文件，并更新同 ID 的“晚风”模型配置及 14 个技能。它会覆盖项目管理的提示词、参数与技能正文；先将想保留的 UI 实验改动合入源 Markdown。无变化的资源保持原样，不重复创建版本；脚本不会清空聊天或删除其他 ID 的资源。模型图片、背景、语音头像及模型控制项未由导入文件指定时，会按 Open WebUI 更新接口的语义保留。
+`sync` 重新导出文件，并更新同 ID 的“晚风”模型配置、14 个技能和思考强度过滤器（过滤器会重新启用）。它会覆盖项目管理的提示词、参数、技能正文与过滤器代码，但保留晚风的基础模型和过滤器的强度设置；先将想保留的 UI 实验改动合入源 Markdown。无变化的资源保持原样，不重复创建版本；脚本不会清空聊天或删除其他 ID 的资源。模型图片、背景、语音头像及模型控制项未由导入文件指定时，会按 Open WebUI 更新接口的语义保留。
 
 导出生成的 system prompt 会移除旧版 `{profile}`、`{stage}`、`{mood_level}`、`{mood_instruction}` 占位，并将日期转为 Open WebUI 支持的 `{{CURRENT_DATE}}`。导出内容不假定已有旧档案、情绪分类结果或长期记忆。`three-good-things` 的旧 `/today` 触发词改为自然语言请求；源技能文件不因此改变。
 
@@ -99,6 +114,7 @@ uv run python scripts/export_openwebui.py --output /tmp/wanfeng-imports
 | `wanfeng-system.md` | 可粘贴到模型 system prompt 的适配版本 |
 | `wanfeng-model.json` | 单个 Open WebUI `ModelForm` 对象，由启动脚本调用 API 导入 |
 | `skills.zip` | 14 个 `<skill-id>/SKILL.md` 目录，可在 Workspace → Skills 导入 |
+| `wanfeng_reasoning.py` | 「晚风思考强度」过滤器，单文件，可在「函数」页面导入 |
 | `manifest.json` | 来源文件、技能 ID、能力边界、生成文件哈希 |
 
 `wanfeng-model.json` 是单个模型 API 对象，不假定所有版本的界面“导入模型”按钮都接受相同格式。自行配置现有实例时，可复制 `wanfeng-system.md` 到模型编辑器，并通过 Skills 的 ZIP 导入入口导入技能。
@@ -128,7 +144,7 @@ uv run python scripts/export_openwebui.py --output /tmp/wanfeng-imports
   secret.key      本实例会话签名密钥
 ```
 
-该目录与 `.venv-openwebui/`、`.env` 都被 Git 忽略。启动脚本创建专用数据目录，不读取或迁移 `code/heartbot.db`，也不将服务商密钥写入导出资源；密钥通过子进程环境提供。当前请求中的聊天上下文会发送给硅基流动，并不是完全离线推理。`OFFLINE_MODE=True` 用于禁止不需要的本地模型下载，不会阻止已经配置的云 API。
+该目录与 `.venv-openwebui/`、`.env` 都被 Git 忽略。启动脚本创建专用数据目录，不读取或迁移 `code/heartbot.db`，也不将服务商密钥写入导出资源。连接和密钥只保存在 `data/` 的数据库里。当前请求中的聊天上下文会发送给你配置的模型服务，并不是完全离线推理。`OFFLINE_MODE=True` 用于禁止不需要的本地模型下载，不会阻止已经配置的云 API。
 
 主入口目前没有迁移原 Python 引擎的三项能力：
 
@@ -138,11 +154,10 @@ uv run python scripts/export_openwebui.py --output /tmp/wanfeng-imports
 
 Open WebUI 的聊天历史是其自身的会话数据，不能等同于旧版长期档案。当前已关闭其自动记忆功能。用户在主入口输入旧 CLI 命令时，模型不应声称已查看、清空或巩固数据库；聊天管理使用界面，想盘点小事时直接用自然语言提出。
 
-原引擎仍可单独运行：
+原引擎仍可在命令行单独运行（自带的轻量网页已移除）：
 
 ```bash
 uv run python code/heartbot.py
-uv run python code/app.py
 ```
 
 它保留自身 SQLite 和 LangGraph 流程，与主入口互不共享记忆。此前的 [模型测试记录](MODEL_TESTING.md) 对应这条实验路径，不是 Open WebUI 的验证结果。
@@ -151,15 +166,26 @@ uv run python code/app.py
 
 **找不到 `.venv-openwebui/bin/open-webui`**：先执行本页独立环境的安装命令。`uv sync` 只安装项目脚本依赖，不会安装 Open WebUI。
 
-**提示缺少硅基流动密钥**：确认从已加载环境变量的终端启动，或填写根目录 `.env`。不要在聊天框粘贴密钥。
+**终端提示「首次使用还差两步」**：到「外部连接」填写 Base URL 和 API 密钥，再给晚风选一个该服务里的基础模型。密钥填在连接设置里，不要粘贴到聊天框。
 
 **改了源 Markdown，页面里还是旧内容**：普通 `start` 保留已有 UI 内容；在服务运行时执行 `sync`。
 
-**更改连接参数后没有生效**：启动设置由进程环境提供，重启以应用连接变化；模型 ID 改动还需执行 `sync`。当前禁用了持久化连接配置，界面里的连接设置不作为重启后的配置来源。
+**换了服务后晚风报找不到模型**：连接改了，晚风的基础模型还是旧服务的 ID。工作空间 → 模型 → 晚风 → 编辑，重新选择基础模型。连接设置保存后立即生效，重启后仍以数据库里的为准。
 
 **想保留 UI 中试出来的改动**：普通重启不会覆盖，但执行 `sync` 前应将相关内容合入源 Markdown。界面版本历史也可用于比较改动。
 
-## 本机验证记录（2026-12-06）
+## 本机验证记录（2026-12-06，界面连接与思考过滤器）
+
+在独立的临时数据目录里启动 Open WebUI 0.13.5，用一个本机的 OpenAI 兼容模拟服务记录收到的请求（没有调用真实服务商，也没有使用真实密钥）：
+
+- 首次启动创建 14 个技能、过滤器和晚风模型，并打印首次使用提示；在「外部连接」里改接口地址、填测试密钥并保存后，提示消失。
+- 重启后连接仍在，资源全部保留（`created=0, updated=0, kept=16`）。
+- 发给晚风的请求体为 `model: deepseek-flash`、`max_tokens: 2048`、`reasoning_effort: low`，没有 `temperature`（模拟服务属于「其他主机」）。
+- 首个请求本来就带一轮技能清单的工具调用（`list_available_skills`）。临时把过滤器里的 `127.0.0.1` 当作 DeepSeek 后，请求变为 `thinking: {type: enabled}` + `reasoning_effort: low`，且这轮工具调用带上了 `reasoning_content: ""`。修复前同一测试里没有这个字段，按 Open WebUI 更新日志，DeepSeek 会因此报错。
+
+各服务商对真实参数的反应没有逐家实测，依据是官方文档；首次使用某家服务时，留意第一条回复是否报错。当前离线测试 143 项通过。
+
+## 本机验证记录（2026-12-06，旧版：硅基流动环境变量连接）
 
 使用 Open WebUI 0.13.5、硅基流动 `deepseek-ai/DeepSeek-V4.1-Flash`，在实际浏览器里完成以下三轮合成对话：
 
@@ -171,7 +197,7 @@ uv run python code/app.py
 
 三个回答均完成，返回的 `reasoning_tokens` 均为 0；技能轮的用量包含工具前后的模型往返。模型配置绑定了全部 14 个技能。连续执行两次 `sync`，第二次返回 `created=0, updated=0, kept=15`。这些是连通性和少量行为样本，不代表已验证长期陪伴效果或全部安全场景。
 
-加入单批工具调用限制后已重启复测：原会话记录仍可打开，新会话完成技能读取和最终答复；首页显示晚风的陪伴场景提示。当前离线测试为 77 项通过。
+加入单批工具调用限制后已重启复测：原会话记录仍可打开，新会话完成技能读取和最终答复；首页显示晚风的陪伴场景提示。当时离线测试为 77 项通过。
 
 ## 参考
 

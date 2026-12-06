@@ -24,7 +24,7 @@ def evaluate(user, reply, skill="unknown"):
     tmpl = eval_prompt()
     prompt = tmpl.format(user=user, reply=reply, skill=skill)
     try:
-        out = llm.chat("你是回应质量评估器。严格按评估框架打分,只输出JSON。", [], prompt, temperature=0.0)
+        out = llm.chat("你是回应质量评估器。严格按评估框架打分,只输出JSON。", [], prompt, temperature=0.0, purpose="evaluator")
         m = re.search(r"\{.*\}", out, re.S)
         data = json.loads(m.group(0)) if m else {}
         required = ["strategy_mismatch","lack_of_empathy","early_emotion_shift",

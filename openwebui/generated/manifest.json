@@ -1,8 +1,8 @@
 {
   "format_version": 1,
   "name": "晚风",
-  "base_model": "deepseek-ai/DeepSeek-V4.1-Flash",
-  "provider": "siliconflow",
+  "default_connection": "https://api.deepseek.com",
+  "default_base_model": "deepseek-flash",
   "source_prompt": "code/prompts/system_wanfeng.md",
   "source_prompt_sha256": "2d05661fdeb8fd7e6b94f3003d76a334cd8cf05d5aebeae78deb034b5bbef5f3",
   "skill_count": 14,
@@ -120,18 +120,33 @@
       "export_sha256": "49e47a28d0c467cc2196ef15cbb88d996ad34540ab2eb4857cb5fb98be6ac1c5"
     }
   ],
+  "functions": [
+    {
+      "id": "wanfeng_reasoning",
+      "type": "filter",
+      "artifact": "wanfeng_reasoning.py",
+      "sources": [
+        "code/reasoning.py",
+        "openwebui/reasoning_filter.py"
+      ]
+    }
+  ],
   "artifacts": {
     "wanfeng-system.md": {
-      "sha256": "af8f66ca86c2122dca308663f5b7b9a7fec53a641ac113ed73bc5b83019d1adf",
-      "bytes": 10774
+      "sha256": "04f8011a8b94d6dde5377ed37d118e41e0cc7604a884300ae9ecc5f4b3ee53fc",
+      "bytes": 10803
     },
     "skills.zip": {
       "sha256": "86a976bc679a785d2ccf0f42bec2919c6a9ef873c9af96c000c83b2eb9e0898a",
       "bytes": 28765
     },
     "wanfeng-model.json": {
-      "sha256": "693543e908825d0ad94ebd62c928c0c85fb44502fd19991df82e05db1e401e1b",
-      "bytes": 12870
+      "sha256": "f5b708746ecd5aa4efbf868ddbb78dd85730505e8debae0905086e7052d19735",
+      "bytes": 12850
+    },
+    "wanfeng_reasoning.py": {
+      "sha256": "3d219e2e58458fa53bbe5eb258a5409729bdd04ec6822a89fef29d715a489405",
+      "bytes": 9336
     }
   },
   "capabilities": {

@@ -4,9 +4,9 @@
 
 按用户选择，先用硅基流动 **`deepseek-ai/DeepSeek-V4.1-Flash`**。2026-12-06 通过用户已配置的官方 `/v1/models` 查询确认可见：接口返回 92 个模型；随后实际完成了该模型的 Chat Completions 请求。未把其他模型列入自动升级或自动回退链路。
 
-模型、路由模型、超时、重试和思考开关均可通过 `.env` 或环境变量修改；支持现有 `SILICON_FLOW_API_KEY` / `SILICON_FLOW_BASE_URL`。本次只将非密钥设置写入 `.env`，没有复制密钥到仓库。
+模型、路由模型、超时、重试和思考开关均可通过 `.env` 或环境变量修改。下面的测试当时用 `SILICONFLOW_*` / `SILICON_FLOW_*` 变量配置；2026-12-06 稍后改为通用的 `HEARTBOT_BASE_URL`、`HEARTBOT_API_KEY`、`HEARTBOT_MODEL`、`HEARTBOT_REASONING_EFFORT`（见 [.env.example](../.env.example)），旧名字不再读取。本次只将非密钥设置写入 `.env`，没有复制密钥到仓库。
 
-默认此模型使用 `enable_thinking=false`。硅基流动扩展字段通过 LangChain 的 `extra_body` 发送，使用 `/chat/completions`，不使用 Responses API。仅接受正文，不会把 `reasoning_content` 当成回复；空正文与截断返回明确错误。其他模型是否支持思考开关应单独验证。
+2026-12-06 起，默认此模型在**生成回复**时开启思考，`reasoning_effort=low`；情绪分级、技能路由、记忆整理和评审仍关闭思考。同日用 3 个陪伴提示各测 9 次（硅基流动，非流式）：不思考耗时中位数 2.3 秒；思考 low 4.8 秒（p90 7.1 秒，思考 tokens 平均 84、最多 128，另有一次单独测试达 349）；默认思考档（high）5.5 秒（p90 12.0 秒）；medium 8.2 秒，与官方文档“DeepSeek V4 的 medium 按 high 处理”一致；low 加 `thinking_budget=256` 中位数 5.4 秒，没有更快。完整一轮（路由加回复）实测约 6.4–6.8 秒，比关闭思考多约 2 秒。思考模式下调用工具时，不回传上一轮 `reasoning_content` 也能正常返回。现在用 `HEARTBOT_REASONING_EFFORT=off` 恢复不思考；思考字段由 `code/reasoning.py` 按 Base URL 选择（硅基流动为 `enable_thinking` + `reasoning_effort`）。扩展字段通过 LangChain 的 `extra_body` 发送，使用 `/chat/completions`，不使用 Responses API。仅接受正文，不会把 `reasoning_content` 当成回复；空正文与截断返回明确错误。其他模型是否支持思考开关应单独验证。
 
 官方参考：[模型与价格](https://www.siliconflow.cn/models/deepseek-ai%2FDeepSeek-V4.1-Flash)、[接口参数](https://docs.siliconflow.cn/docs/api/chat-completions-post)。
 
@@ -29,15 +29,15 @@
 - 标准打卡继承主规则，附加文本不能伪装为打卡绕过路由。
 - 路由读取历史与反馈，非法 JSON/未知技能回退，YAML 安全加载与字段检查。
 - 记忆提取验证、事务、重复巩固、并发巩固以及清空时的竞态。
-- Web 输入验证、异常脱敏、数据库关闭、内部标签清理。
+- 异常脱敏、数据库关闭、内部标签清理（原 Flask 页面的输入验证测试已随页面移除）。
 - 真实 LangChain/OpenAI SDK 经内存 HTTP transport 检查请求格式、服务商参数隔离、截断和空正文。
 - 配置别名与优先级、旧完整 URL 兼容、密钥不会跨服务商复用。
 
-提示词模板渲染与全部 14 个技能自检通过。Flask 首页在本机启动并进行浏览器布局检查；没有用真实聊天记录测试 UI。
+提示词模板渲染与全部 14 个技能自检通过。当时的 Flask 首页做过本机浏览器布局检查；该页面已于 2026-12-06 移除，界面改用 Open WebUI。
 
 ## 真实 API 行为回归
 
-命令：`uv run python code/test_suite.py --live --provider siliconflow --suite behavior`。
+命令：`uv run python code/test_suite.py --live --suite behavior`（当时带 `--provider siliconflow`，该参数现已移除，服务由 `.env` 决定）。
 
 9/9 场景完成且选中允许的技能：倾诉、高情绪、日常分享、自责、联系冲动、AI 排他依赖、联系边界、复合权衡、情绪辨认。记录见 [合成行为样本](evaluations/deepseek-v4.1-flash-behavior-2026-12-06.json)。
 
@@ -75,6 +75,6 @@
 
 已确定高情绪与危机不用再问路由器；标准打卡一次调用；只加载一个技能；限制近期上下文；分类/路由输出限长；仅对新消息巩固记忆；不默认评审，不自动使用更贵模型。主模型默认未压到极小输出上限，以免用户请求较长帮助时截断；提示词将普通回复控制在两到六句。
 
-未来若需要进一步降低成本，可先用 `SILICONFLOW_ROUTER_MODEL` 将分类/路由迁至更便宜模型，再做同一批场景和多轮拒绝/纠正测试。当前不做这个迁移，以保持用户要求的初始模型选择。
+未来若需要进一步降低成本，可先用 `HEARTBOT_ROUTER_MODEL` 将分类/路由迁至更便宜模型，再做同一批场景和多轮拒绝/纠正测试。当前不做这个迁移，以保持用户要求的初始模型选择。
 
 以上是工程回归与小样本观察，不能证明临床效果、全面危机识别或长期陪伴质量。正则筛查与模型均有误判可能，当前产品仍是本地单用户演示。

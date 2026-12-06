@@ -2,33 +2,111 @@
 
 按用户的节奏听懂、理清，并在用户愿意时尝试一个小步骤。允许只倾诉、聊日常、反复和暂停，不把每次聊天都变成心理练习。
 
-**主要入口是 Open WebUI：使用现成聊天界面，维护晚风的 system prompt 和 14 个 Markdown skills。** 默认通过硅基流动调用 `deepseek-ai/DeepSeek-V4.1-Flash`。原来的 Python / LangGraph 引擎保留为可选实验路径。
+**主要入口是 Open WebUI：使用现成聊天界面，维护晚风的 system prompt 和 14 个 Markdown skills。** 模型走标准的 OpenAI 兼容接口（`/chat/completions`）：进入界面后填写 Base URL 和 API Key 即可，默认预填 DeepSeek 官方接口和 `deepseek-flash` 模型，也可以换成 OpenRouter、硅基流动、OpenAI 等服务。原来的 Python / LangGraph 引擎保留为可选实验路径。
 
-## 快速开始：Open WebUI
+## 新用户：从下载到开始聊天
 
-需要 [uv](https://docs.astral.sh/uv/)，在仓库根目录运行：
+适用于 macOS 和 Linux（启动脚本按这两个系统的目录结构编写，Windows 请在 WSL 里操作）。下面的命令都在终端里运行。第一次完整安装大约需要 10–20 分钟（视网速而定），主要时间花在安装 Open WebUI，装好后约占 2 GB 磁盘。
+
+### 1. 准备两样东西
+
+- **uv**：用来安装 Python 和项目依赖，不需要另外装 Python。macOS 也可以用 `brew install uv`。
+
+  ```bash
+  curl -LsSf https://astral.sh/uv/install.sh | sh
+  ```
+
+- **一个模型服务的 API Key**：默认是 DeepSeek 官方，在 [DeepSeek 开放平台](https://platform.deepseek.com) 注册后到「API keys」页面创建。也可以用任何兼容 OpenAI `/chat/completions` 的服务。模型调用按用量计费。
+
+### 2. 下载代码
 
 ```bash
-# 项目脚本与测试环境
+git clone https://github.com/Hughstudy/emotion-ai.git
+cd emotion-ai
+```
+
+也可以在 GitHub 页面下载 ZIP 解压后进入目录。之后的命令都在这个目录里运行。
+
+### 3. 安装依赖（只需一次）
+
+```bash
 uv sync --locked
-# Open WebUI 使用独立环境，避免与实验引擎依赖相互影响
 uv venv --python 3.12 .venv-openwebui
 uv pip install --python .venv-openwebui/bin/python -r openwebui/requirements.txt
+```
 
-# 从已加载硅基流动环境变量的终端启动
+第一行安装项目脚本和测试用的环境；后两行把 Open WebUI 装进单独的 `.venv-openwebui`，避免两边的依赖互相影响。Open WebUI 的固定版本见 [requirements.txt](openwebui/requirements.txt)。
+
+### 4. 启动
+
+```bash
 uv run python scripts/run_openwebui.py start
 ```
 
-打开 **http://127.0.0.1:8080/?model=wanfeng**。首次启动会生成并导入“晚风”模型配置和 14 个技能；终端显示就绪后即可聊天。按 `Ctrl+C` 停止。
+等终端出现 `晚风已就绪：http://127.0.0.1:8080/?model=wanfeng`。第一次启动会自动导入「晚风」模型配置、14 个技能和「晚风思考强度」过滤器。这个命令在前台运行，按 `Ctrl+C` 停止；以后每次使用只需重复这一步。还没配置模型服务时，终端会接着提示「首次使用还差两步」，也就是下面第 5 步。
 
-支持现有 `SILICON_FLOW_API_KEY` / `SILICON_FLOW_BASE_URL`，也支持 `SILICONFLOW_API_KEY` / `SILICONFLOW_BASE_URL`。没有 shell 配置时，可将 `.env.example` 复制为 `.env` 后填入密钥。程序不会自行执行 `.zshrc`。默认配置：
+服务只监听本机 `127.0.0.1`，单用户、免登录，聊天记录保存在 `.openwebui/`。
 
-```dotenv
-HEARTBOT_PROVIDER=siliconflow
-SILICONFLOW_MODEL=deepseek-ai/DeepSeek-V4.1-Flash
-```
+### 5. 在界面里填写模型服务（只需一次）
 
-Open WebUI 固定版本见 [requirements.txt](openwebui/requirements.txt)。启动、修改提示词、同步与数据位置的完整说明见 [Open WebUI 使用文档](docs/OPENWEBUI.md)。
+1. 打开 **http://127.0.0.1:8080/admin/settings/connections**（也可以点左下角头像 → 设置 → 管理员 → 外部连接）。
+2. 在「OpenAI 接口」下点已经预填的 `https://api.deepseek.com`，在弹窗里填「API 密钥」并保存。用其他服务时，把「接口地址」也改成该服务的 Base URL：
+
+   | 服务 | Base URL | 模型 ID 示例 |
+   |---|---|---|
+   | DeepSeek 官方 | `https://api.deepseek.com` | `deepseek-flash`、`deepseek-v4-pro` |
+   | OpenRouter | `https://openrouter.ai/api/v1` | `deepseek/deepseek-v4-flash` |
+   | 硅基流动 | `https://api.siliconflow.cn/v1` | `deepseek-ai/DeepSeek-V4.1-Flash` |
+   | OpenAI | `https://api.openai.com/v1` | `gpt-5.2-mini` |
+
+3. 晚风的基础模型默认是 `deepseek-flash`。用别的服务时：工作空间 → 模型 → 晚风 → 编辑，在「基础模型（来自）」里选一个该服务的模型，保存。
+
+然后打开 **http://127.0.0.1:8080/?model=wanfeng** 开始聊天。连接和密钥只保存在本机 `.openwebui/data/` 的数据库里（已被 Git 忽略），重启后仍然有效；不会写进仓库或导出文件。启动脚本不读取 `.env`，也不会把终端里的任何密钥或接口地址传给 Open WebUI。
+
+### 思考强度
+
+晚风默认在回复前做少量思考（low），兼顾质量和速度。各家服务开启思考的参数不一样，「晚风思考强度」过滤器会按连接的 Base URL 自动换算：
+
+| 服务（按 Base URL 识别） | low 时发送 | off 时发送 |
+|---|---|---|
+| DeepSeek 官方 `api.deepseek.com` | `thinking: {type: enabled}` + `reasoning_effort: low` | `thinking: {type: disabled}` |
+| OpenRouter `openrouter.ai` | `reasoning: {effort: low}` | `reasoning: {effort: none}` |
+| 硅基流动 `siliconflow.cn` / `.com` | `enable_thinking: true` + `reasoning_effort: low` | `enable_thinking: false` |
+| OpenAI `api.openai.com` | 推理模型（o 系列、GPT-5 及以后）发 `reasoning_effort: low`；GPT-4o、GPT-4.1 不发 | GPT-5.1–5.x 发 `none`，其他推理模型最低只能 `low` |
+| 阿里云百炼、火山方舟、智谱 | 各自的思考开关 + `reasoning_effort` | 各自的关闭开关 |
+| 其他地址（Gemini、xAI、Groq、本机服务等） | 标准字段 `reasoning_effort: low` | 不发送 |
+
+要改默认强度：打开 http://127.0.0.1:8080/admin/functions ，点「晚风思考强度」的齿轮（配置项），把 effort 改成 off、low、medium 或 high。单个对话可以在「对话高级设置」里设置 Reasoning Effort，过滤器会按同样的规则换算。
+
+几点说明：
+
+- 同样叫 low，各家实际思考量不同。DeepSeek 官方把 medium 按 high 处理。硅基流动文档写 DeepSeek-V4 系列的 low 也按 high 处理，但 2026-12-06 在 V4.1-Flash 上实测 low 有效（思考 tokens 平均 84）。
+- DeepSeek 思考模式要求带工具调用的历史消息附上 `reasoning_content`，Open WebUI 默认不附。过滤器会在请求发往 DeepSeek 官方时自动打开这项回放，不需要手动设置。
+- OpenAI 从 GPT-5.4 起，Chat Completions 带工具时只接受 `none`，过滤器会自动改为 `none`。GPT-6 系列要调用工具，需要在连接里把「接口类型」改成 Responses。
+- 某个模型报 400、提示不支持思考参数时，把 effort 改成 off；仍然报错，就在「函数」页面关掉「晚风思考强度」。
+
+### 遇到问题
+
+| 终端提示或现象 | 怎么办 |
+|---|---|
+| `先安装：uv venv --python 3.12 .venv-openwebui……` | 第 3 步后两行没有装完，重新运行 |
+| 终端提示「首次使用还差两步」 | 按第 5 步填写连接，并给晚风选择该服务里的基础模型 |
+| 发消息时提示找不到模型 | 晚风的基础模型不在当前服务的模型列表里，按第 5 步第 3 点重新选择 |
+| 聊天时模型报错（如 401、403） | 密钥不对，或账号没有该模型的使用权限；回到「外部连接」检查 |
+| 报 400，提示不支持某个参数 | 见上面「思考强度」最后一条 |
+| `本机端口 8080 已占用` | 换一个端口：`uv run python scripts/run_openwebui.py start --port 8081`，再打开对应的地址 |
+| `Open WebUI 启动超时` 或启动失败 | 看终端上方的日志，确认第 3 步安装没有报错 |
+
+### 从旧版本升级
+
+旧版从 `.env` 的 `SILICONFLOW_*` 读取硅基流动密钥；现在启动脚本不再读取它们。升级后：
+
+1. 照常运行 `start`，再按第 5 步在「外部连接」里填写连接。继续用硅基流动时，接口地址填 `https://api.siliconflow.cn/v1`。
+2. 服务运行时另开终端执行一次 `uv run python scripts/run_openwebui.py sync`。它会给晚风挂上思考强度过滤器，并去掉旧的硅基流动专用参数，你选的基础模型保持不变。
+
+命令行实验引擎改用 `HEARTBOT_*` 变量，见 [.env.example](.env.example)。
+
+修改提示词后同步、数据位置等更多说明见 [Open WebUI 使用文档](docs/OPENWEBUI.md)。
 
 ## 修改陪伴内容
 
@@ -43,13 +121,13 @@ Open WebUI 固定版本见 [requirements.txt](openwebui/requirements.txt)。启�
 uv run python scripts/run_openwebui.py sync
 ```
 
-`sync` 会以仓库内容覆盖本项目的“晚风”模型配置和同 ID 的技能正文；内容没有变化时不会重复创建版本。需要单独生成导入包时：
+`sync` 会以仓库内容覆盖本项目的“晚风”模型配置、同 ID 的技能正文和思考强度过滤器的代码（基础模型、连接和过滤器的强度设置保持不变）；内容没有变化时不会重复创建版本。需要单独生成导入包时：
 
 ```bash
 uv run python scripts/run_openwebui.py export
 ```
 
-生成文件位于 `openwebui/generated/`，包含适配后的 system prompt、模型 JSON、14 技能 ZIP 和哈希清单。生成文件来自源 Markdown，直接编辑生成文件会在下次导出时被覆盖。
+生成文件位于 `openwebui/generated/`，包含适配后的 system prompt、模型 JSON、14 技能 ZIP、思考强度过滤器和哈希清单。生成文件来自源 Markdown，直接编辑生成文件会在下次导出时被覆盖。
 
 ## 陪伴技能
 
@@ -69,8 +147,8 @@ uv run python scripts/run_openwebui.py export
 
 | 项目 | Open WebUI 主入口 | Python / LangGraph 实验入口 |
 |---|---|---|
-| 界面 | Open WebUI 完整聊天界面 | CLI 或原 Flask 页面 |
-| 模型调用 | Open WebUI 直连硅基流动 | `llm.py` / LangChain |
+| 界面 | Open WebUI 完整聊天界面 | 终端命令行（CLI） |
+| 模型调用 | Open WebUI 直连界面里配置的服务 | `llm.py` / LangChain，读取 `.env` 的 `HEARTBOT_*` |
 | 技能选择 | 模型使用原生技能工具 | 独立路由器与工作流 |
 | 聊天数据 | `.openwebui/data/` | `code/heartbot.db` |
 | 旧档案与记忆巩固 | 未迁移，不读取旧数据库 | `/bye` 提取与巩固 |
@@ -78,19 +156,17 @@ uv run python scripts/run_openwebui.py export
 
 Open WebUI 路径不支持旧版 `/profile`、`/reset`、`/bye`、`/today` 命令；查看、删除聊天使用界面。两条路径的安全行为、记忆和调用成本不能视为完全等价。
 
-原实验入口仍可运行：
+原实验入口仍可运行。它不读 Open WebUI 的连接，需要先 `cp .env.example .env` 并填写 `HEARTBOT_API_KEY`（Base URL、模型和思考强度同样在 `.env` 里配置，规则与界面一致）：
 
 ```bash
-uv run python code/heartbot.py
-# 原 Web 页面：http://127.0.0.1:8899
-uv run python code/app.py
+uv run python code/heartbot.py   # 输入 /quit 退出
 ```
 
 实验引擎设计见 [LangGraph 与技能架构](docs/SKILL_SYSTEM.md)，此前真实 API 测试见 [模型测试记录](docs/MODEL_TESTING.md)；这些结果不代表 Open WebUI 入口已经完成同样的验证。
 
 ## 数据与运行范围
 
-当前启动脚本使用**本机单用户免登录模式**，仅监听 `127.0.0.1`。聊天和 Open WebUI 状态保存在 `.openwebui/`；模型请求中的上下文会发送给硅基流动。脚本不把服务商密钥写进导出文件，也不读取旧 HeartBot 数据库。`.env`、两个虚拟环境、`.openwebui/` 和旧本地数据库均被 Git 忽略。
+当前启动脚本使用**本机单用户免登录模式**，仅监听 `127.0.0.1`。聊天、Open WebUI 状态以及在界面里填写的连接和密钥保存在 `.openwebui/`；模型请求中的上下文会发送给你配置的模型服务。启动脚本不读取 `.env` 或终端里的密钥，不把密钥写进导出文件，也不读取旧 HeartBot 数据库。`.env`、两个虚拟环境、`.openwebui/` 和旧本地数据库均被 Git 忽略。
 
 此运行配置面向个人本机使用；共享或部署到公网前，需要另外配置认证、用户隔离和数据策略。
 
@@ -110,12 +186,13 @@ scripts/
   export_openwebui.py      从源 Markdown 生成导入资源
 openwebui/
   requirements.txt        固定 Open WebUI 运行版本
-  generated/              模型配置、system prompt、技能包与清单
+  reasoning_filter.py     「晚风思考强度」过滤器外壳
+  generated/              模型配置、system prompt、技能包、过滤器与清单
 code/
   prompts/                提示词源文件
   skills/*/SKILL.md        14 个陪伴技能源文件
+  reasoning.py            按 Base URL 换算思考参数（过滤器与实验引擎共用）
   heartbot.py, workflow.py 原 Python / LangGraph 实验引擎
-  app.py, index.html       原 Flask 页面
   configure.py, llm.py     配置读取、实验引擎模型接口
 tests/                    离线回归
 docs/                     使用说明、设计、研究与测试记录

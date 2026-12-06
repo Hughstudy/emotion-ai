@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "wanfeng-openwebui",
+      "runtimeExecutable": "uv",
+      "runtimeArgs": [
+        "run",
+        "python",
+        "scripts/run_openwebui.py",
+        "start"
+      ],
+      "port": 8080,
+      "url": "http://127.0.0.1:8080"
+    }
+  ]
+}

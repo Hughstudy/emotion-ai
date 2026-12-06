@@ -224,7 +224,7 @@ def consolidate(conn):
             payload = {"existing_profile": get_profile(conn), "messages": [
                 {"role": role, "content": content} for _, role, content in batch
             ]}
-            raw = chat(CONSOLIDATE_PROMPT, [], json.dumps(payload, ensure_ascii=False), temperature=0.2)
+            raw = chat(CONSOLIDATE_PROMPT, [], json.dumps(payload, ensure_ascii=False), temperature=0.2, purpose="memory")
             updates.append(MemoryUpdate.model_validate(skills_mod.parse_json_object(raw)))
     except Exception:
         return False

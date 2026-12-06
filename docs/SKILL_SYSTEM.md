@@ -6,7 +6,7 @@
 
 `workflow.py` 使用 LangGraph `StateGraph`。状态仅包含用户消息、情绪档、安全类别、技能、路由原因和回复；数据库与服务函数通过闭包传入，不写入图状态，也没有云端持久化。模型适配采用 LangChain `ChatOpenAI`。
 
-执行顺序：安全筛查 → 情绪判断 → 路由 → 加载一个技能 → 生成。危机与伤人分支直接结束生成；标准打卡继承主提示词后生成短回复。CLI 和 Flask 都调用 `respond()`，成功后以一个 SQLite 事务写入消息和技能事件。网络失败不产生半轮对话。
+执行顺序：安全筛查 → 情绪判断 → 路由 → 加载一个技能 → 生成。危机与伤人分支直接结束生成；标准打卡继承主提示词后生成短回复。CLI 和离线评测都调用 `respond()`，成功后以一个 SQLite 事务写入消息和技能事件。网络失败不产生半轮对话。
 
 没有使用自由循环的工具 Agent：当前产品不需要让模型自行探索工具，明确的对话分支更便于审查和测试。框架扩展点仍保留在图节点与模型接口。
 
@@ -59,6 +59,6 @@ metadata:
 
 ## 成本与扩展
 
-默认所有调用使用 DeepSeek V4.1 Flash；可用 `SILICONFLOW_ROUTER_MODEL` 单独切换分类/路由模型。现在不自动升级模型，不调用评审器，不加载全量技能正文。主提示词固定规则置于前面，动态档案在后面，有利于服务商支持时复用共同前缀；实际缓存命中与计费以平台为准。
+默认所有调用使用同一个模型（DeepSeek 官方 `deepseek-flash`，即 V4.1 Flash；可换成任何 OpenAI 兼容服务）；可用 `HEARTBOT_ROUTER_MODEL` 单独切换分类/路由模型。只有生成回复时思考（默认 low），思考字段由 `reasoning.py` 按 Base URL 换算。现在不自动升级模型，不调用评审器，不加载全量技能正文。主提示词固定规则置于前面，动态档案在后面，有利于服务商支持时复用共同前缀；实际缓存命中与计费以平台为准。
 
-官方实现参考：[LangGraph Graph API](https://docs.langchain.com/oss/python/langgraph/graph-api)、[LangChain ChatOpenAI](https://docs.langchain.com/oss/python/integrations/chat/openai)、[硅基流动 Chat Completions](https://docs.siliconflow.cn/docs/api/chat-completions-post)。
+官方实现参考：[LangGraph Graph API](https://docs.langchain.com/oss/python/langgraph/graph-api)、[LangChain ChatOpenAI](https://docs.langchain.com/oss/python/integrations/chat/openai)、[DeepSeek 思考模式](https://api-docs.deepseek.com/guides/thinking_mode)、[硅基流动 Chat Completions](https://docs.siliconflow.cn/docs/api/chat-completions-post)。
