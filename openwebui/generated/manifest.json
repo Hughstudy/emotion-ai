@@ -4,7 +4,7 @@
   "default_connection": "https://api.deepseek.com",
   "default_base_model": "deepseek-flash",
   "source_prompt": "code/prompts/system_wanfeng.md",
-  "source_prompt_sha256": "ab9c6c42f1c7379f80164971b3dc9138ca8635c7310a0ae89f3fcb2247fa644a",
+  "source_prompt_sha256": "6a5c253c20d1ae62587e05831c680040dcea5874bb7cad6ae5f0b7f7ffc2a59e",
   "skill_count": 14,
   "skills": [
     {
@@ -51,9 +51,9 @@
       "id": "hold-space",
       "description": "高情绪或明确只想被听见时，短而具体地承接感受；不强迫练习和提问。路由不确定时的低要求默认，但安全风险、明确求助和用户纠正优先。",
       "source": "code/skills/hold-space/SKILL.md",
-      "source_sha256": "b1e800ae5458d044b53e3e8ac601564ebf3d2b4ebdce63ff9c3dcd1f25a77247",
+      "source_sha256": "8849ddea606ebf14dcdd68898450eac1ba397b26d1a35b07c0a0d3c3bfc41251",
       "archive_path": "hold-space/SKILL.md",
-      "export_sha256": "b1e800ae5458d044b53e3e8ac601564ebf3d2b4ebdce63ff9c3dcd1f25a77247"
+      "export_sha256": "8849ddea606ebf14dcdd68898450eac1ba397b26d1a35b07c0a0d3c3bfc41251"
     },
     {
       "id": "name-emotion",
@@ -99,9 +99,9 @@
       "id": "small-step",
       "description": "用户明确请求具体帮助时，围绕当下目标提供一个可逆、可选择、能停止的小步骤。先确认现实约束，不把所有求助都转成心理练习，不要求报告完成。",
       "source": "code/skills/small-step/SKILL.md",
-      "source_sha256": "f1539e670fba289b9fc818f611e7e97e3c7d41f879e3f77feb708f20c5a14f77",
+      "source_sha256": "517ae9a58c27e70a383a3798e5b6347ceee93e8b3872984a3f0cdebb97616c4d",
       "archive_path": "small-step/SKILL.md",
-      "export_sha256": "f1539e670fba289b9fc818f611e7e97e3c7d41f879e3f77feb708f20c5a14f77"
+      "export_sha256": "517ae9a58c27e70a383a3798e5b6347ceee93e8b3872984a3f0cdebb97616c4d"
     },
     {
       "id": "three-good-things",
@@ -144,16 +144,16 @@
   ],
   "artifacts": {
     "wanfeng-system.md": {
-      "sha256": "a20b9dd5f2148cad973182d038d25cc6b5212cb077f04af94c7146d100435eac",
-      "bytes": 17162
+      "sha256": "ddc9cfa22ba2e0bd191b5c03c5313ac1c2808a5ed391715aa0e68df584a3469e",
+      "bytes": 18060
     },
     "skills.zip": {
-      "sha256": "71c53e02055d851970d64ec8693d92e0bc0153d9f8baf714c0696c64309947f8",
-      "bytes": 29735
+      "sha256": "ad7190ace5b8c63233e1d90b970eec8857d06f3e959aa4506fa418e9a53b64d8",
+      "bytes": 29836
     },
     "wanfeng-model.json": {
-      "sha256": "0302e0b989e1cc4e3d66d2cd948687ebcc1fbe8f9cf5dc7131bd39a3365f95ca",
-      "bytes": 19281
+      "sha256": "3389a2ff506b8e962390ed8107eef5bf7715fbcbc27f08ccd4d1365f8afc3399",
+      "bytes": 20180
     },
     "wanfeng_reasoning.py": {
       "sha256": "18b98b492b9d7a5825b4e700f87888ddc4789e8269ff21f1388571cc3b53f7de",
