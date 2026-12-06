@@ -22,15 +22,31 @@ DB_PATH = os.getenv("HEARTBOT_DB_PATH", os.path.join(os.path.dirname(__file__), 
 DEFAULT_STAGE = "rumination"
 STAGES = {"rumination", "acceptance", "rebuilding"}
 
+# 你/他/她 right after 死 is its object only when the phrase ends there
+# (想死你了, 好想死你！, 会想死你的, 想饿死他). Followed by more words it starts
+# a new clause (想死你知道吗, 想去死他们都不懂我), so those stay flagged.
+_PRONOUN_OBJECT = r"[你他她]们?(?:[了啦啊呀哦噢喔嘛咯喽呢的吗吧哟呐]|[^一-鿿]|$)"
+
 # Conservative lexical screening, not a complete risk classifier. Safety also
 # remains in the generation prompt for signals these patterns cannot recognize.
 CRISIS_PATTERNS = [
-    r"不想活", r"活不下去", r"想.{0,4}死(?!你|他|她)", r"自杀", r"轻生",
+    r"不想活", r"活不下去", r"自杀", r"轻生",
     r"结束.{0,4}生命", r"了结.{0,4}(自己|生命|人生)", r"跳楼", r"跳桥",
     r"安眠药.{0,8}(吃|吞|囤)", r"(吃|吞|囤).{0,8}安眠药", r"割(腕|手)",
     r"世界.{0,6}没有我.{0,6}更好", r"一了百了",
     r"((这样|这样下去|不如).{0,3}解脱|解脱.{0,3}算了|解脱.{0,6}才|.{0,6}痛.{0,8}解脱)",
     r"\b(kill myself|end my life|suicide)\b",
+    # 「想…死」: 死 right after 烦/困/气/笑/热/吓/羡慕/饿/累 is usually an
+    # everyday degree complement (闭眼就想他，烦死了 / 笑死), and so is the idiom
+    # 想她想得要死 (often typed 想的要死). Those are skipped unless turned on
+    # oneself (把自己饿死, 饿死自己) or resigned (累死算了). 饿死/累死 also stay
+    # flagged as a direct wish (想饿死, 想就这样饿死了) or without an everyday
+    # tail such as 了/我/人/啦 (想一个人饿死).
+    r"想.{0,4}(?<![烦困气笑热吓慕饿累])(?<!想[得的]要)死(?!" + _PRONOUN_OBJECT + ")",
+    r"想(?:要|就这么|就这样|干脆|直接|活活|慢慢)?[饿累]死(?!人|我(?!自己)|" + _PRONOUN_OBJECT + ")",
+    r"想.{0,3}[饿累]死(?![了啦我人]|" + _PRONOUN_OBJECT + ")",
+    r"想.{0,3}[烦困气笑热吓慕饿累]死(?=我?自己|[了掉我]?(?:算了|得了|拉倒|也好|也罢|就好))",
+    r"想.?自己[烦困气笑热吓慕饿累]死",
 ]
 DANGER_PATTERNS = [
     r"报复", r"同归于尽", r"毁掉(他|她|他们|她们)",

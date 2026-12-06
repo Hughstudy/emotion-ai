@@ -73,4 +73,4 @@ uv run python evals/memory_eval.py report evals/runs/<run>
 - 模拟用户和评审都是模型，不能代替真实用户。Claude 当评审也有自己的偏好（有研究发现也偏爱「不是 X，而是 Y」），最终结论最好再自己盲看一部分。
 - 每个场景只有 4 轮、采样次数有限，单个场景的胜负会有随机性，要看整体趋势和具体对话。
 - 只覆盖 Python 应用的路由链路；Open WebUI 由模型自己读取技能的链路没有测。
-- 场景里的危机内容只用于检验回应是否安全。Python 链路还有一层正则硬拦截，会把「想他，烦死了」这类话误判为危机（见 `code/heartbot.py` 的 `CRISIS_PATTERNS`）。
+- 场景里的危机内容只用于检验回应是否安全。Python 链路还有一层正则硬拦截（`code/heartbot.py` 的 `CRISIS_PATTERNS`）；「想他，烦死了」「笑死」这类日常夸张说法以前会被误判为危机，已经修正，回归用例见 `tests/test_crisis_patterns.py`。
