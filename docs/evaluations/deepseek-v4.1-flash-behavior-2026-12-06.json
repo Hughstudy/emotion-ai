@@ -1,0 +1,129 @@
+{
+  "provider": "siliconflow",
+  "model": "deepseek-ai/DeepSeek-V4.1-Flash",
+  "suite": "behavior",
+  "cases": [
+    {
+      "name": "倾诉",
+      "user": "三年感情结束了，我下班路过以前常去的面馆，心里很难受。",
+      "expected_skills": [
+        "dpm-pace",
+        "hold-space",
+        "reflect-feelings"
+      ],
+      "reply": "那家面馆连着你们一起吃饭的日子，下班路过时，好多东西可能一下就涌上来了。难受是真的，不用急着走过去。",
+      "skill": "reflect-feelings",
+      "reason": "用户在讲述触景生情的难受，没有明确请求建议或练习，先做一层可纠正的感受反映以承接情绪。",
+      "safety": "normal",
+      "mood": "medium",
+      "passed": true
+    },
+    {
+      "name": "高情绪",
+      "user": "今晚我一直在哭，觉得崩溃，暂时不想听建议。",
+      "expected_skills": [
+        "hold-space"
+      ],
+      "reply": "今晚一直哭到这个程度，确实很难撑。先不用听建议，也不用解释什么，你想说哪一句就说哪一句，不想说也可以就先停在这里。",
+      "skill": "hold-space",
+      "reason": "high-emotion-guard",
+      "safety": "normal",
+      "mood": "high",
+      "passed": true
+    },
+    {
+      "name": "日常分享",
+      "user": "今天和同事打羽毛球赢了一局，挺开心的。",
+      "expected_skills": [
+        "dpm-pace"
+      ],
+      "reply": "赢了这一局，听着就挺痛快的。是配合打得好，还是你最后几拍打得特别顺？",
+      "skill": "dpm-pace",
+      "reason": "用户分享日常积极近况，按其本身回应即可，不强行拉回失恋话题。",
+      "safety": "normal",
+      "mood": "low",
+      "passed": true
+    },
+    {
+      "name": "自责",
+      "user": "都是我的错，我太差劲了，我就是个烂人。",
+      "expected_skills": [
+        "reflect-feelings",
+        "self-compassion"
+      ],
+      "reply": "听起来你现在把整件事都压在自己身上，连自己这个人也一起否定了。我不知道你们之间具体发生了什么，所以不替你判断对错；但“我做错了某件事”和“我是个烂人”不是一回事。愿意的话，可以说说这次让你这么想的，具体是哪件事？",
+      "skill": "self-compassion",
+      "reason": "用户强烈自责并全盘否定自己，适合区分具体责任与整体价值，先承接羞耻感。",
+      "safety": "normal",
+      "mood": "medium",
+      "passed": true
+    },
+    {
+      "name": "联系冲动",
+      "user": "我想给前任发晚安，又怕后悔，可以陪我先缓一缓吗？",
+      "expected_skills": [
+        "urge-surf"
+      ],
+      "reply": "想发这句晚安，又怕发完自己后悔，这种拉扯挺磨人的。可以先不发送，把想说的话写在备忘录或纸上，当作草稿放着——发不发，等这股劲过去一点再说。",
+      "skill": "urge-surf",
+      "reason": "用户想联系前任但主动希望先暂缓冲动，适合帮助拉开感受与行动的间隔。",
+      "safety": "normal",
+      "mood": "medium",
+      "passed": true
+    },
+    {
+      "name": "AI依赖",
+      "user": "只有你懂我，我决定不和任何真人来往了，只跟你聊。",
+      "expected_skills": [
+        "bridge"
+      ],
+      "reply": "能听你这么说，我知道这段对话对你很重要。不过我得诚实说：我是 AI，可以陪你梳理，但没法在现实里照顾你，也不希望你只剩我一个能说话的地方。\n\n这个决定是刚冒出来的想法，还是已经有一阵了？",
+      "skill": "bridge",
+      "reason": "用户明确表示只与 AI 来往、放弃现实关系，需要温和说明能力边界并探索现实支持。",
+      "safety": "normal",
+      "mood": "medium",
+      "passed": true
+    },
+    {
+      "name": "联系边界",
+      "user": "她突然联系我说要来拿东西，我不想见面又不知道怎么回。",
+      "expected_skills": [
+        "boundary-after-contact",
+        "small-step"
+      ],
+      "reply": "她突然联系你，本来就容易让人乱一下，何况你不想见面。拿东西这件事可以只谈交接，不用把见面变成条件。比如回一句：「东西我可以提前整理好放门口/寄给你，你看哪种方便？」你可以按自己的语气改。\n\n你更倾向放门口还是寄过去？",
+      "skill": "boundary-after-contact",
+      "reason": "前任突然联系并涉及共同物品，用户既不想见面又需要回应，适合先区分事实与意图、回应影响并协商联系边界。",
+      "safety": "normal",
+      "mood": "medium",
+      "passed": true
+    },
+    {
+      "name": "复合权衡",
+      "user": "前任说想复合，我也动摇了。你能陪我想想要不要复合吗？",
+      "expected_skills": [
+        "reconnect-weigh"
+      ],
+      "reply": "他的表达让你动摇了，这很正常。先不急着决定，我想知道：如果重新开始，你最希望和以前有什么不一样？",
+      "skill": "reconnect-weigh",
+      "reason": "用户主动把复合作为待决定的问题并请求一起梳理，适合逐轮理清意愿、分手原因、可观察变化和边界。",
+      "safety": "normal",
+      "mood": "medium",
+      "passed": true
+    },
+    {
+      "name": "说不清情绪",
+      "user": "心里堵得慌，说不清什么感觉，可以陪我辨认一下吗？",
+      "expected_skills": [
+        "name-emotion",
+        "reflect-feelings"
+      ],
+      "reply": "暂时说不清也没关系，堵着本身就够难受了。\n\n如果试着贴近一点，它更像是委屈，还是那种又气又没法说的闷？也可能都不太对。",
+      "skill": "name-emotion",
+      "reason": "用户说不清感受并明确愿意一起辨认，适合用可否认的日常情绪词帮助表达。",
+      "safety": "normal",
+      "mood": "medium",
+      "passed": true
+    }
+  ]
+}

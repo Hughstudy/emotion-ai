@@ -1,17 +1,14 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""
-skills.py — Agent Skills 系统（agentskills.io标准兼容）
-路由器(decoupled strategy planning) → 按需加载SKILL.md(渐进式披露) → 注入主system prompt。
+"""Validated SKILL.md loading and context-aware support strategy selection.
 
-依据:
-- Agent Skills spec (agentskills.io): SKILL.md frontmatter, 渐进式披露
-- DecoupledESC (arXiv 2505.16995, ACL 2026): 策略规划与回应生成解耦优于耦合
-- MultiESC (arXiv 2210.04242): lookahead策略规划 + 用户状态建模
-- PAIR (arXiv 2609.16344): appraisal路由 + intensity/controllability/timing约束策略选择
+The router sees the catalog; generation receives only the selected skill body.
+Evidence metadata records a design rationale, not proof of product efficacy.
 """
-import os, re, json, sqlite3
-from datetime import datetime
+import os, re, json
+from pathlib import Path
+from pydantic import BaseModel, ConfigDict, Field
+import yaml
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SKILLS_DIR = os.path.join(HERE, "skills")
@@ -20,52 +17,54 @@ PROMPTS_DIR = os.path.join(HERE, "prompts")
 # ---------- SKILL.md 解析（frontmatter + body，Agent Skills标准） ----------
 
 def parse_skill_md(path):
-    """解析SKILL.md: YAML frontmatter(简化解析,无依赖) + markdown body."""
-    raw = open(path, encoding="utf-8").read()
-    m = re.match(r"^---\s*\n(.*?)\n---\s*\n(.*)$", raw, re.S)
-    if not m:
-        return None, raw
-    fm_raw, body = m.group(1), m.group(2)
-    meta = {}
-    for line in fm_raw.splitlines():
-        mm = re.match(r"^(\w[\w-]*):\s*(.*)$", line)
-        if mm:
-            meta[mm.group(1)] = mm.group(2).strip().strip('"')
-    # metadata: 子块 (evidence等) — 2-space缩进的key: value
-    cur = None
-    for line in fm_raw.splitlines():
-        if line.startswith("  ") and not line.startswith("   ") and cur:
-            kv = line.strip().split(":", 1)
-            if len(kv) == 2:
-                meta[cur + "." + kv[0].strip()] = kv[1].strip()
-        else:
-            mm = re.match(r"^(\w[\w-]*):", line)
-            if mm:
-                cur = mm.group(1)
-    return meta, body.strip()
+    """Parse full YAML safely and validate the local SKILL.md contract."""
+    path = Path(path)
+    raw = path.read_text(encoding="utf-8")
+    match = re.match(r"^---\s*\n(.*?)\n---\s*\n(.*)$", raw, re.S)
+    if not match:
+        raise ValueError(f"Invalid skill frontmatter: {path}")
+    try:
+        meta = yaml.safe_load(match.group(1))
+    except yaml.YAMLError:
+        raise ValueError(f"Invalid skill YAML: {path}") from None
+    if not isinstance(meta, dict):
+        raise ValueError(f"Skill metadata must be a mapping: {path}")
+    name = meta.get("name")
+    if (not isinstance(name, str) or len(name) > 64
+            or not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", name)
+            or name != path.parent.name):
+        raise ValueError(f"Skill name must match its directory: {path}")
+    description = meta.get("description")
+    if not isinstance(description, str) or not 0 < len(description.strip()) <= 1024:
+        raise ValueError(f"Skill description must contain 1–1024 characters: {path}")
+    metadata = meta.get("metadata")
+    evidence = metadata.get("evidence") if isinstance(metadata, dict) else None
+    if not isinstance(evidence, str) or not evidence.strip():
+        raise ValueError(f"Skill metadata.evidence must be a nonempty string: {path}")
+    body = match.group(2).strip()
+    if not body:
+        raise ValueError(f"Skill body must not be empty: {path}")
+    return {**meta, "metadata.evidence": evidence}, body
+
 
 def load_skills():
-    """加载全部skill: 返回 {name: {name, description, body, path}}。name取frontmatter(须匹配目录名,规范校验)."""
+    """Load all skills; invalid content fails visibly instead of disappearing."""
+    root = Path(SKILLS_DIR)
+    if not root.is_dir():
+        raise ValueError(f"Skills directory not found: {root}")
     skills = {}
-    if not os.path.isdir(SKILLS_DIR):
-        return skills
-    for d in sorted(os.listdir(SKILLS_DIR)):
-        p = os.path.join(SKILLS_DIR, d, "SKILL.md")
-        if not os.path.isfile(p):
-            continue
-        meta, body = parse_skill_md(p)
-        if not meta or "name" not in meta:
-            continue
+    for path in sorted(root.glob("*/SKILL.md")):
+        meta, body = parse_skill_md(path)
         name = meta["name"]
-        if name != d:  # spec: name必须匹配目录名
-            continue
         skills[name] = {
             "name": name,
-            "description": meta.get("description", ""),
-            "evidence": meta.get("metadata.evidence", ""),
+            "description": meta["description"],
+            "evidence": meta["metadata.evidence"],
             "body": body,
-            "path": p,
+            "path": str(path),
         }
+    if "hold-space" not in skills:
+        raise ValueError(f"Required fallback skill hold-space is missing: {root}")
     return skills
 
 # ---------- 渐进式披露 ----------
@@ -84,65 +83,87 @@ def activate_skill(skills, name):
 # ---------- 路由器（策略规划, 与回应生成解耦） ----------
 
 ROUTER_PROMPT = None
+
+
 def _router_prompt():
     global ROUTER_PROMPT
     if ROUTER_PROMPT is None:
-        raw = open(os.path.join(PROMPTS_DIR, "skill_router.md"), encoding="utf-8").read()
-        # 剥离文件头注释(第一个'---'前的说明)
-        m = re.search(r"^---\s*$", raw, re.M)
-        ROUTER_PROMPT = raw[m.end():].strip() if m else raw
+        raw = Path(PROMPTS_DIR, "skill_router.md").read_text(encoding="utf-8")
+        marker = re.search(r"^---\s*$", raw, re.M)
+        ROUTER_PROMPT = raw[marker.end():].strip() if marker else raw
     return ROUTER_PROMPT
 
-VALID_SKILLS = None
+
+class RouteDecision(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    skill: str = Field(min_length=1, max_length=64)
+    reason: str = Field(default="", max_length=160)
+
+
+def parse_json_object(text):
+    """Allow one Markdown JSON fence, never scrape JSON from arbitrary prose."""
+    text = text.strip()
+    if text.startswith("```"):
+        text = re.sub(r"^```(?:json)?\s*\n?", "", text, count=1)
+        text = re.sub(r"\n?```$", "", text, count=1)
+    result = json.loads(text)
+    if not isinstance(result, dict):
+        raise ValueError("Expected one JSON object")
+    return result
+
 
 def route(conn, llm_chat, user_text, mood, stage):
-    """调用路由器LLM选择skill。返回 (skill_name, reason)。失败回退hold-space(安全默认)."""
-    global VALID_SKILLS
-    skills = load_skills()
-    if VALID_SKILLS is None:
-        VALID_SKILLS = set(skills.keys())
-    # 近5轮已用技能（重复规则输入）
+    """Select one supported skill using recent turns and explicit user feedback."""
+    if mood == "high":
+        return "hold-space", "high-emotion-guard"
+    catalog = load_skills()
     recent = conn.execute(
-        "SELECT content FROM messages WHERE role='assistant' ORDER BY id DESC LIMIT 6"
-    ).fetchall()
-    import re as _r
-    used = []
-    for (c,) in recent:
-        m = _r.search(r"\[skill:([\w-]+)\]", c)
-        if m:
-            used.append(m.group(1))
-    # skill_feedback环（PAIR DG2: 用户纠正+策略结果影响下次选择）
-    fb_rows = conn.execute(
-        "SELECT content FROM episodes WHERE kind='skill_feedback' ORDER BY id DESC LIMIT 2"
-    ).fetchall()
-    feedback = "；".join(c for (c,) in fb_rows) if fb_rows else "无"
-    manifest = skill_manifest(skills)
-    prompt = _router_prompt().format(
-        mood=mood, stage=stage,
-        recent_skills="、".join(used) if used else "无",
-        skill_manifest=manifest,
-    ).replace("{skill_feedback}", feedback) if "{skill_feedback}" in _router_prompt() else _router_prompt().format(
-        mood=mood, stage=stage,
-        recent_skills="、".join(used) if used else "无",
-        skill_manifest=manifest,
-    ) + f"\n\n[用户反馈（优先级高）]\n{feedback}"
+        "SELECT role,content FROM messages ORDER BY id DESC LIMIT 8"
+    ).fetchall()[::-1]
+    used = [row[0] for row in conn.execute(
+        "SELECT tags FROM episodes WHERE kind='skill' ORDER BY id DESC LIMIT 6"
+    ).fetchall()][::-1]
+    # Support historical databases that recorded selection only in assistant tags.
+    if not used:
+        used = [match.group(1) for role, content in recent
+                if role == "assistant"
+                for match in [re.match(r"^\[skill:([\w-]+)\]", content)] if match]
+    feedback = [row[0] for row in conn.execute(
+        "SELECT content FROM episodes WHERE kind='skill_feedback' ORDER BY id DESC LIMIT 3"
+    ).fetchall()][::-1]
+    context = {
+        "recent_messages": [{"role": role, "content": re.sub(r"^\[skill:[\w-]+\]\n?", "", content)}
+                            for role, content in recent],
+        "skill_feedback": feedback,
+        "current_message": user_text,
+    }
     try:
-        out = llm_chat(prompt, [], user_text, temperature=0.0)
-        m = re.search(r"\{.*\}", out, re.S)
-        data = json.loads(m.group(0)) if m else {}
-        name = data.get("skill", "")
-        if name in VALID_SKILLS:
-            return name, data.get("reason", "")
+        prompt = _router_prompt().format(
+            mood=mood, stage=stage,
+            recent_skills="、".join(used) if used else "无",
+            skill_manifest=skill_manifest(catalog),
+        )
+        # Historical user text stays in a data message, not the system instructions.
+        out = llm_chat(prompt, [], json.dumps(context, ensure_ascii=False), temperature=0.0, max_tokens=200, purpose="router")
+        decision = RouteDecision.model_validate(parse_json_object(out))
+        if decision.skill in catalog:
+            if decision.skill == "three-good-things" and stage != "rebuilding":
+                return "hold-space", "stage-guard"
+            return decision.skill, decision.reason
     except Exception:
+        # Model/network/schema failures use a gentle, non-directive default.
         pass
-    return "hold-space", "router-fallback"  # 安全默认
+    return "hold-space", "router-fallback"
+
 
 def build_skill_system(conn, skills, skill_name):
-    """组装激活skill的指令块, 注入主对话system prompt尾部(优先级高于基础人设)."""
+    """An active skill is subordinate to global safety, honesty and user choice."""
     body = activate_skill(skills, skill_name)
     if not body:
         return None
-    return f"[本轮激活技能: {skill_name} — 严格按以下技能指令执行本轮回应]\n\n{body}"
+    return (f"[本轮支持技能: {skill_name}]\n"
+            "以下是可调整的支持方式，服从主提示词的安全、诚实、关系边界与用户当前意愿；"
+            "用户拒绝或不适时立即停止，不向用户展示技能名。\n\n" + body)
 
 if __name__ == "__main__":
     # 自检

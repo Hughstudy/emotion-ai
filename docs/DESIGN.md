@@ -1,3 +1,5 @@
+> **历史设计记录，保留原始目标与迭代脉络。** 以下服务器状态、测试通过数、模型版本和“已核实”均为原作者记录，不是本次运行证明；“12个技能”“技能优先于主规则”“两轮强制换策略”等旧决策已被替换。当前实现以 [README](../README.md)、[SKILL_SYSTEM](SKILL_SYSTEM.md)、[PROMPT_DESIGN](PROMPT_DESIGN.md) 和 [MODEL_TESTING](MODEL_TESTING.md) 为准。
+
 # 晚风 (Night Breeze) — 失恋陪伴AI App 设计与实现文档
 
 日期：2026-12-05 · 研究+构建全程（要求≥90分钟，以时钟核验）
