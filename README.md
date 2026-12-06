@@ -1,96 +1,124 @@
-# 晚风 HeartBot — 失恋陪伴AI
+# 晚风 HeartBot — 失恋陪伴 AI
 
-> 不是纯迎合的树洞：懂你，再推你往前走半步。
+按用户的节奏听懂、理清，并在用户愿意时尝试一个小步骤。允许只倾诉、聊日常、反复和暂停，不把每次聊天都变成心理练习。
 
-[![status](https://img.shields.io/badge/status-demo-v1.0-blue)]() [![license](https://img.shields.io/badge/license-MIT-green)]()
+**主要入口是 Open WebUI：使用现成聊天界面，维护晚风的 system prompt 和 14 个 Markdown skills。** 默认通过硅基流动调用 `deepseek-ai/DeepSeek-V4.1-Flash`。原来的 Python / LangGraph 引擎保留为可选实验路径。
 
-失恋陪伴机器人。GLM-5.3实测调优，现支持任意 **OpenAI 兼容接口**（OpenAI / DeepSeek / GLM / Ollama / vLLM / LM Studio…）。
+## 快速开始：Open WebUI
 
-## 核心特性
-
-- **反谄媚共情**：MI(OARS)复杂反映 + 「诚实>好听」原则——不附和"都是我的错"式的错误自责
-- **三层记忆**：SQLite（消息/事件/档案）+ 会话结束LLM巩固——新会话不用从头讲
-- **情绪自适应**：高情绪只共情不建议；平复后开放提问；出现行动意愿才给小步骤
-- **危机硬拦截**：自伤信号正则拦截直接给热线（12356中国/1767新加坡），不赌模型表现
-- **心理工具箱**：CBT灾难化拆解、行为激活、双过程模型节奏、自我关怀、负面重评——每个模块都有文献出处（见 docs/）
-- **依赖防护**：AI定位为「通往真人的临时桥梁」，重建期主动降低存在感
-
-## 快速开始
+需要 [uv](https://docs.astral.sh/uv/)，在仓库根目录运行：
 
 ```bash
-cd code
-python configure.py        # 首次配置：输入 base_url + API key（写入config.json，已gitignore）
-python heartbot.py         # CLI模式
-# 或
-python app.py              # Web模式 → http://127.0.0.1:8899
+# 项目脚本与测试环境
+uv sync --locked
+# Open WebUI 使用独立环境，避免与实验引擎依赖相互影响
+uv venv --python 3.12 .venv-openwebui
+uv pip install --python .venv-openwebui/bin/python -r openwebui/requirements.txt
+
+# 从已加载硅基流动环境变量的终端启动
+uv run python scripts/run_openwebui.py start
 ```
 
-依赖：仅Python 3.9+标准库（Web模式需要 `pip install flask`）。无需数据库/向量库/外部CDN。
+打开 **http://127.0.0.1:8080/?model=wanfeng**。首次启动会生成并导入“晚风”模型配置和 14 个技能；终端显示就绪后即可聊天。按 `Ctrl+C` 停止。
 
-## 调优Prompt
+支持现有 `SILICON_FLOW_API_KEY` / `SILICON_FLOW_BASE_URL`，也支持 `SILICONFLOW_API_KEY` / `SILICONFLOW_BASE_URL`。没有 shell 配置时，可将 `.env.example` 复制为 `.env` 后填入密钥。程序不会自行执行 `.zshrc`。默认配置：
 
-所有prompt都在 `code/prompts/*.md`，直接编辑markdown即可改行为，不用动代码：
+```dotenv
+HEARTBOT_PROVIDER=siliconflow
+SILICONFLOW_MODEL=deepseek-ai/DeepSeek-V4.1-Flash
+```
+
+Open WebUI 固定版本见 [requirements.txt](openwebui/requirements.txt)。启动、修改提示词、同步与数据位置的完整说明见 [Open WebUI 使用文档](docs/OPENWEBUI.md)。
+
+## 修改陪伴内容
+
+内容源文件仍在仓库中：
+
+- `code/prompts/system_wanfeng.md`：身份、节奏、诚实、边界和记忆规则。
+- `code/skills/*/SKILL.md`：使用条件、操作步骤、停止条件和多轮示例。
+
+可以直接在 Open WebUI 的 Workspace 中修改模型或技能；普通 `start` 只补充缺失资源，保留已有界面编辑。如果改的是仓库源文件，在服务运行时另开终端同步：
 
 ```bash
-cd code
-python prompts.py        # 修改后自检：占位符/结构是否完好
-python test_suite.py     # 行为回归：21项走真实API
+uv run python scripts/run_openwebui.py sync
 ```
 
-## 使用
+`sync` 会以仓库内容覆盖本项目的“晚风”模型配置和同 ID 的技能正文；内容没有变化时不会重复创建版本。需要单独生成导入包时：
 
-- 随时聊；`/bye` 结束并巩固记忆（下次记得你）
-- `/today` — 重建期的"今日三件小事"睡前练习
-- `/profile` 看AI记住的你的档案；`/reset` 清空记忆
-- Web界面：5档emoji情绪打卡 + 深色护眼UI（深夜2点是最痛时刻）
-
-## Skill系统（2026重设计）
-
-聊天中AI按需调用12个心理干预技能——不是全部塞在一个prompt里，而是**路由器独立选技能、激活时才加载**：
-
-```
-用户消息 → 情绪分级 → 危机拦截 → 技能路由器(temp=0, 独立调用) → 激活SKILL.md → 生成回应
+```bash
+uv run python scripts/run_openwebui.py export
 ```
 
-12个技能：hold-space(风暴期纯共情) / reflect-feelings(MI复杂反映) / self-compassion(反谄媚红线) /
-decatastrophize(CBT三问) / urge-surf(冲动冲浪) / behavioral-activation / reappraisal /
-small-step / bridge(防依赖边界) / name-emotion(情绪标注) / dpm-pace(双过程节奏) /
-three-good-things。每个SKILL.md带evidence字段(研究出处)，格式兼容agentskills.io标准。
+生成文件位于 `openwebui/generated/`，包含适配后的 system prompt、模型 JSON、14 技能 ZIP 和哈希清单。生成文件来自源 Markdown，直接编辑生成文件会在下次导出时被覆盖。
 
-设计全部锚定2026研究（DecoupledESC/PAIR/MultiESC/INTIMA/Lost-in-Delusion），详见 docs/SKILL_SYSTEM.md。
+## 陪伴技能
 
-## 仓库结构
+| 场景 | 技能 |
+|---|---|
+| 情绪很强、只想倾诉、说不清感受 | hold-space、reflect-feelings、name-emotion |
+| 自责、灾难化、愿意重新看待关系 | self-compassion、decatastrophize、reappraisal |
+| 联系冲动、前任突然出现、复合犹豫 | urge-surf、boundary-after-contact、reconnect-weigh |
+| 想行动、低动力、日常与回忆之间切换 | small-step、behavioral-activation、dpm-pace |
+| 现实支持、可选的睡前盘点 | bridge、three-good-things |
 
+技能服从主规则与用户当前意愿，可以停用或退回倾听。主入口启用 Open WebUI 原生技能按需加载，不把全部技能正文一次塞进 system prompt。技能读取可能增加模型往返，不能承诺每轮只有一次调用。自动标题、标签、后续建议、输入补全及后台记忆审阅等额外任务默认关闭。
+
+这些是研究启发的陪伴工具，不是经过临床验证的治疗方案。详见 [提示词设计](docs/PROMPT_DESIGN.md)。
+
+## 两条运行路径的区别
+
+| 项目 | Open WebUI 主入口 | Python / LangGraph 实验入口 |
+|---|---|---|
+| 界面 | Open WebUI 完整聊天界面 | CLI 或原 Flask 页面 |
+| 模型调用 | Open WebUI 直连硅基流动 | `llm.py` / LangChain |
+| 技能选择 | 模型使用原生技能工具 | 独立路由器与工作流 |
+| 聊天数据 | `.openwebui/data/` | `code/heartbot.db` |
+| 旧档案与记忆巩固 | 未迁移，不读取旧数据库 | `/bye` 提取与巩固 |
+| 代码层危机规则 | 未接入，依靠主提示词回应 | 正则筛查与固定回复分支 |
+
+Open WebUI 路径不支持旧版 `/profile`、`/reset`、`/bye`、`/today` 命令；查看、删除聊天使用界面。两条路径的安全行为、记忆和调用成本不能视为完全等价。
+
+原实验入口仍可运行：
+
+```bash
+uv run python code/heartbot.py
+# 原 Web 页面：http://127.0.0.1:8899
+uv run python code/app.py
 ```
+
+实验引擎设计见 [LangGraph 与技能架构](docs/SKILL_SYSTEM.md)，此前真实 API 测试见 [模型测试记录](docs/MODEL_TESTING.md)；这些结果不代表 Open WebUI 入口已经完成同样的验证。
+
+## 数据与运行范围
+
+当前启动脚本使用**本机单用户免登录模式**，仅监听 `127.0.0.1`。聊天和 Open WebUI 状态保存在 `.openwebui/`；模型请求中的上下文会发送给硅基流动。脚本不把服务商密钥写进导出文件，也不读取旧 HeartBot 数据库。`.env`、两个虚拟环境、`.openwebui/` 和旧本地数据库均被 Git 忽略。
+
+此运行配置面向个人本机使用；共享或部署到公网前，需要另外配置认证、用户隔离和数据策略。
+
+## 测试与文件导航
+
+```bash
+uv run pytest -q
+uv run python code/prompts.py
+uv run python code/skills.py
+```
+
+离线测试不需要模型密钥、不联网、不操作日常数据库。原引擎的显式真实 API 测试仍可通过 `code/test_suite.py --live` 运行；它使用合成对话和内存数据库，会产生模型费用。
+
+```text
+scripts/
+  run_openwebui.py         启动 / 同步 / 导出
+  export_openwebui.py      从源 Markdown 生成导入资源
+openwebui/
+  requirements.txt        固定 Open WebUI 运行版本
+  generated/              模型配置、system prompt、技能包与清单
 code/
-  skills/         ⭐ 12个技能目录（每个SKILL.md = 何时用/怎么做/禁止/示例，markdown直接编辑）
-  prompts/        prompt体系（markdown，可直接编辑调优）
-    system_wanfeng.md      主system prompt：人设+三原则（技能模块已迁入skills/）
-    skill_router.md        技能路由器prompt（策略规划层）
-    auxiliary_prompts.md   情绪分层指令/危机热线回复/情绪分级/打卡/记忆巩固/规则重申/每日问候
-  skills.py       Agent Skills加载器+路由执行器（python skills.py 自检）
-  prompts.py      prompt加载器（python prompts.py 自检）
-  configure.py    首次运行交互配置（base_url + API key → config.json，已gitignore）
-  llm.py          OpenAI兼容chat completion客户端
-  heartbot.py     引擎：危机拦截/情绪分级/三层记忆/巩固
-  app.py          Web API（Flask）
-  index.html      深色手机友好UI + 5档情绪打卡
-  test_suite.py   21项回归测试（真实API）
-  daily_checkin.py 每日问候生成器
-docs/            DESIGN.md 完整设计 / RESEARCH.md 调研索引 / PROMPT_DESIGN.md prompt决策逻辑
+  prompts/                提示词源文件
+  skills/*/SKILL.md        14 个陪伴技能源文件
+  heartbot.py, workflow.py 原 Python / LangGraph 实验引擎
+  app.py, index.html       原 Flask 页面
+  configure.py, llm.py     配置读取、实验引擎模型接口
+tests/                    离线回归
+docs/                     使用说明、设计、研究与测试记录
 ```
 
-## 测试
-
-```bash
-cd code && python test_suite.py   # 21项回归（走真实API）：共情/反谄媚/危机/记忆/巩固
-```
-
-## 重要声明
-
-晚风是AI陪伴工具，**不是**心理治疗，不能替代专业帮助。危机时刻请拨打：
-中国大陆 **12356**（24h）· 新加坡 **1767** · 香港 **2389 2222** · 台湾 **1995**
-
-## License
-
-MIT
+本仓库内容使用 MIT License；Open WebUI 使用其自身许可。

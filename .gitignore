@@ -8,3 +8,17 @@ code/__pycache__/
 code/venv/
 *.pyc
 .DS_Store
+
+# environments, test artifacts and local model credentials
+.env
+.env.*
+!.env.example
+.venv/
+.venv-openwebui/
+.openwebui/
+openwebui/generated/*.zip
+__pycache__/
+.pytest_cache/
+*.db-wal
+*.db-shm
+test-results/

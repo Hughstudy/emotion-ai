@@ -1,73 +1,60 @@
-#!/usr/bin/env venv/bin/python
-# -*- coding: utf-8 -*-
-"""HeartBot Web — 手机友好的聊天界面 (Flask)"""
-import os
+#!/usr/bin/env python3
+"""Local Flask UI; all conversation turns use the same LangGraph engine."""
+from contextlib import closing
+from pathlib import Path
 from flask import Flask, request, jsonify
 import heartbot
 
 app = Flask(__name__)
-app.config["JSON_AS_ASCII"] = False
+app.json.ensure_ascii = False
+app.config["MAX_CONTENT_LENGTH"] = 64 * 1024
+
 
 @app.get("/")
 def index():
-    return open(os.path.join(os.path.dirname(__file__), "index.html"), encoding="utf-8").read()
+    return Path(__file__).with_name("index.html").read_text(encoding="utf-8")
+
 
 @app.post("/api/chat")
 def api_chat():
-    data = request.get_json(force=True)
-    user = (data.get("text") or "").strip()
-    if not user:
-        return jsonify({"reply": ""})
-    conn = heartbot.db()
-    level = heartbot.classify(user)
-    if level == "crisis":
-        conn.execute("INSERT INTO messages(ts,role,content) VALUES(?,?,?)", (heartbot.now(),"user",user))
-        conn.execute("INSERT INTO messages(ts,role,content) VALUES(?,?,?)", (heartbot.now(),"assistant",heartbot.CRISIS_RESPONSE))
-        conn.commit()
-        return jsonify({"reply": heartbot.CRISIS_RESPONSE, "crisis": True})
-    if heartbot.is_mood_checkin(user):
-        from prompts import CHECKIN_SYSTEM
-        try:
-            reply = heartbot.chat(
-                CHECKIN_SYSTEM,
-                heartbot.build_context(conn), user)
-        except Exception:
-            reply = "收到。今晚我都在。"
-        conn.execute("INSERT INTO messages(ts,role,content) VALUES(?,?,?)", (heartbot.now(),"user",user))
-        conn.execute("INSERT INTO messages(ts,role,content) VALUES(?,?,?)", (heartbot.now(),"assistant",reply))
-        conn.execute("INSERT INTO episodes(ts,kind,content,tags) VALUES(?,?,?,?)", (heartbot.now(),"mood",user,"打卡"))
-        conn.commit()
-        return jsonify({"reply": reply})
-    mood = heartbot.mood_of(user)
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict) or not isinstance(data.get("text"), str):
+        return jsonify({"error": "text 必须是字符串"}), 400
+    user = data["text"].strip()
+    if not user or len(user) > 12000:
+        return jsonify({"error": "请输入 1—12000 字的消息"}), 400
     try:
-        reply, skill_name, reason = heartbot.routed_reply(conn, user, mood)
-    except Exception as e:
-        return jsonify({"reply": f"（我这边出了点问题：{e}）"}), 500
-    conn.execute("INSERT INTO messages(ts,role,content) VALUES(?,?,?)", (heartbot.now(),"user",user))
-    conn.execute("INSERT INTO messages(ts,role,content) VALUES(?,?,?)", (heartbot.now(),"assistant",f"[skill:{skill_name}]\n" + reply))
-    conn.commit()
-    return jsonify({"reply": reply, "skill": skill_name})
+        with closing(heartbot.db()) as conn:
+            result = heartbot.respond(conn, user)
+    except Exception:
+        # Provider bodies may contain credentials or private prompt data.
+        return jsonify({"reply": "暂时无法生成回复，请稍后重试。"}), 503
+    return jsonify({"reply": result["reply"], "skill": result["skill"], "mood": result["mood"],
+                    "safety": result["safety"], "crisis": result["safety"] == "crisis"})
+
 
 @app.post("/api/bye")
 def api_bye():
-    conn = heartbot.db()
-    heartbot.consolidate(conn)
-    return jsonify({"ok": True})
+    with closing(heartbot.db()) as conn:
+        ok = heartbot.consolidate(conn)
+    return jsonify({"ok": ok}), 200 if ok else 503
+
 
 @app.get("/api/history")
 def api_history():
-    conn = heartbot.db()
-    msgs = conn.execute("SELECT role,content FROM messages ORDER BY id DESC LIMIT 50").fetchall()[::-1]
-    return jsonify([{"role": r, "content": c} for r, c in msgs])
+    with closing(heartbot.db()) as conn:
+        rows = conn.execute("SELECT role,content FROM messages ORDER BY id DESC LIMIT 50").fetchall()[::-1]
+    return jsonify([{"role": role, "content": heartbot.clean_message(content)} for role, content in rows])
+
 
 @app.get("/api/profile")
 def api_profile():
-    conn = heartbot.db()
-    return jsonify(heartbot.get_profile(conn))
+    with closing(heartbot.db()) as conn:
+        return jsonify(heartbot.get_profile(conn))
+
 
 if __name__ == "__main__":
     import configure
     if not configure.load_config():
-        print("首次使用：先配置API（OpenAI兼容）")
         configure.prompt_config()
     app.run(host="127.0.0.1", port=8899, debug=False)
