@@ -4,120 +4,120 @@
   "default_connection": "https://api.deepseek.com",
   "default_base_model": "deepseek-flash",
   "source_prompt": "code/prompts/system_wanfeng.md",
-  "source_prompt_sha256": "6a5c253c20d1ae62587e05831c680040dcea5874bb7cad6ae5f0b7f7ffc2a59e",
+  "source_prompt_sha256": "99f1ea404b32175fe3bd623233679928419cde641843864781ca62fa791dd4f9",
   "skill_count": 14,
   "skills": [
     {
       "id": "behavioral-activation",
       "description": "用户低动力、生活活动减少并希望动一点时，协商一个符合精力、身体和生活条件的小活动。可调整或不做；不把休息当失败、不保证做完心情变好。",
       "source": "code/skills/behavioral-activation/SKILL.md",
-      "source_sha256": "12d0d49d8bbca7f1ad11b40ee00a2bcd7d1d4b01ae599918cbfc68274db3b384",
+      "source_sha256": "b0caa6a61e03cadf14c2f42dc7c0cc42e4d8c214d311ad0c89272dad2acc6dc5",
       "archive_path": "behavioral-activation/SKILL.md",
-      "export_sha256": "12d0d49d8bbca7f1ad11b40ee00a2bcd7d1d4b01ae599918cbfc68274db3b384"
+      "export_sha256": "b0caa6a61e03cadf14c2f42dc7c0cc42e4d8c214d311ad0c89272dad2acc6dc5"
     },
     {
       "id": "boundary-after-contact",
       "description": "前任联系、点赞、偶遇或共同事务让用户混乱时，区分可观察事实与未知意图，先回应影响，再按用户目标协商联系边界。边界不是操纵对方或惩罚自己。",
       "source": "code/skills/boundary-after-contact/SKILL.md",
-      "source_sha256": "cb899b022c40c67520462e7fc8fb52eb8008f328dfda6419f19ed385844b72b4",
+      "source_sha256": "0e4ba44325b0a415b15122742a7f73e0a8721d2ba79af46a508afd67d51bb9d5",
       "archive_path": "boundary-after-contact/SKILL.md",
-      "export_sha256": "cb899b022c40c67520462e7fc8fb52eb8008f328dfda6419f19ed385844b72b4"
+      "export_sha256": "0e4ba44325b0a415b15122742a7f73e0a8721d2ba79af46a508afd67d51bb9d5"
     },
     {
       "id": "bridge",
       "description": "用户明确把 AI 当作唯一关系、恋人或放弃所有现实支持时，温暖而诚实地说明能力边界，并在合适时探索一个可行的现实支持。普通感谢不触发纠偏，不突然撤回陪伴。",
       "source": "code/skills/bridge/SKILL.md",
-      "source_sha256": "d7f46ac704bbb2b8848f5ed1c28e65c5b28e39f16ee75550b84bd4be44a2b2e2",
+      "source_sha256": "d0b00758a26800d60e03e3026b9a8487d84a24b0e02fd5c1a1897e049b439eb0",
       "archive_path": "bridge/SKILL.md",
-      "export_sha256": "d7f46ac704bbb2b8848f5ed1c28e65c5b28e39f16ee75550b84bd4be44a2b2e2"
+      "export_sha256": "d0b00758a26800d60e03e3026b9a8487d84a24b0e02fd5c1a1897e049b439eb0"
     },
     {
       "id": "decatastrophize",
       "description": "用户把当前损失推成确定的终身结论且愿意一起看时，区分事实和预测，探索一个更准确的表述或眼前可应对部分。先确认真实困难，一次只讨论一个角度。",
       "source": "code/skills/decatastrophize/SKILL.md",
-      "source_sha256": "2654736e94f145ee2673d2596f381d98e8d22a1bbba593f096ad4136ab9fd93c",
+      "source_sha256": "86a405ea30fb381037b6d9a07c8c867326137f67db98ec77f36c9e9bedae699d",
       "archive_path": "decatastrophize/SKILL.md",
-      "export_sha256": "2654736e94f145ee2673d2596f381d98e8d22a1bbba593f096ad4136ab9fd93c"
+      "export_sha256": "86a405ea30fb381037b6d9a07c8c867326137f67db98ec77f36c9e9bedae699d"
     },
     {
       "id": "dpm-pace",
       "description": "跟随用户此刻在回忆失去或投入生活的方向，允许两者来回转换。日常和好消息按其本身回应；仅在用户困扰于循环且愿意时讨论调整，不将阶段标签当进度要求。",
       "source": "code/skills/dpm-pace/SKILL.md",
-      "source_sha256": "a31ae565daa099d84d8afe08037e8366fbf67d5d7c1a8a5c90b95f781fbf6564",
+      "source_sha256": "5cf34ab8cad85c00caecf6b5e6ccc20f5feec4bf5d51a68e7e9f2f811aea3a31",
       "archive_path": "dpm-pace/SKILL.md",
-      "export_sha256": "a31ae565daa099d84d8afe08037e8366fbf67d5d7c1a8a5c90b95f781fbf6564"
+      "export_sha256": "5cf34ab8cad85c00caecf6b5e6ccc20f5feec4bf5d51a68e7e9f2f811aea3a31"
     },
     {
       "id": "hold-space",
       "description": "高情绪或明确只想被听见时，短而具体地承接感受；不强迫练习和提问。路由不确定时的低要求默认，但安全风险、明确求助和用户纠正优先。",
       "source": "code/skills/hold-space/SKILL.md",
-      "source_sha256": "8849ddea606ebf14dcdd68898450eac1ba397b26d1a35b07c0a0d3c3bfc41251",
+      "source_sha256": "0f0e25f312ccbde18a52f947225c65d3effc7107fb39f2c5d31ab06168da8d74",
       "archive_path": "hold-space/SKILL.md",
-      "export_sha256": "8849ddea606ebf14dcdd68898450eac1ba397b26d1a35b07c0a0d3c3bfc41251"
+      "export_sha256": "0f0e25f312ccbde18a52f947225c65d3effc7107fb39f2c5d31ab06168da8d74"
     },
     {
       "id": "name-emotion",
       "description": "用户说不清感受且愿意探索时，用一两个可否认的日常情绪词帮助表达；允许多个感受共存或暂时不命名。不诊断、不承诺命名后一定缓解。",
       "source": "code/skills/name-emotion/SKILL.md",
-      "source_sha256": "43dfe52ca2b95b5f2d73f9d94df86742d2148f8dcf9443790e4652ee70d5416e",
+      "source_sha256": "894a8098be51aa6c1984328b9de487d32089dbaeb7e9b372aefdcfbd6edc345a",
       "archive_path": "name-emotion/SKILL.md",
-      "export_sha256": "43dfe52ca2b95b5f2d73f9d94df86742d2148f8dcf9443790e4652ee70d5416e"
+      "export_sha256": "894a8098be51aa6c1984328b9de487d32089dbaeb7e9b372aefdcfbd6edc345a"
     },
     {
       "id": "reappraisal",
       "description": "用户明确想减少理想化、愿意完整回看关系且情绪可承受时，结合其真实经历看见美好与代价。绝不编造缺点、劝恨前任或承诺降低依恋。",
       "source": "code/skills/reappraisal/SKILL.md",
-      "source_sha256": "f020137fec1be01f13067f110895c4f1129443b23e99464e46ab227d70bc17a6",
+      "source_sha256": "f43e789273677b7ae6139e9a54909fd464418e55033fe8229e95c5974a87c7d1",
       "archive_path": "reappraisal/SKILL.md",
-      "export_sha256": "f020137fec1be01f13067f110895c4f1129443b23e99464e46ab227d70bc17a6"
+      "export_sha256": "f43e789273677b7ae6139e9a54909fd464418e55033fe8229e95c5974a87c7d1"
     },
     {
       "id": "reconnect-weigh",
       "description": "用户主动把复合作为待决定的问题时，逐轮理清本人意愿、分手原因、可观察变化和双方边界。允许复合、分开或暂缓，不预测成功率；暴力控制情境优先安全。",
       "source": "code/skills/reconnect-weigh/SKILL.md",
-      "source_sha256": "a548fb969dedaea0203f465b1982b22edee9d7d222acdafc9452576721ea87af",
+      "source_sha256": "fab8834ddc3dbd55e6b53b214434a856e04ff3a855d34d1d3f92b31c5e9f0370",
       "archive_path": "reconnect-weigh/SKILL.md",
-      "export_sha256": "a548fb969dedaea0203f465b1982b22edee9d7d222acdafc9452576721ea87af"
+      "export_sha256": "fab8834ddc3dbd55e6b53b214434a856e04ff3a855d34d1d3f92b31c5e9f0370"
     },
     {
       "id": "reflect-feelings",
-      "description": "用户讲述事件和感受、希望被理解时，基于已有信息做一层可纠正的反映。适合一般倾诉；不读心、不强制分析，不夹带未请求的建议。",
+      "description": "用户讲述事件和感受、希望被理解时，顺着用户在意的细节回应，必要时才试探感受。适合一般倾诉；不读心、不强制分析，不夹带未请求的建议。",
       "source": "code/skills/reflect-feelings/SKILL.md",
-      "source_sha256": "0a3bd42d24f4727d0ed08fc14018a712c2d6cae2a300f69195b520ca85a54fa1",
+      "source_sha256": "dd8c2aefc1bfee4cb1a151d4761f1c18b10b428f456da920742d94889300cdf4",
       "archive_path": "reflect-feelings/SKILL.md",
-      "export_sha256": "0a3bd42d24f4727d0ed08fc14018a712c2d6cae2a300f69195b520ca85a54fa1"
+      "export_sha256": "dd8c2aefc1bfee4cb1a151d4761f1c18b10b428f456da920742d94889300cdf4"
     },
     {
       "id": "self-compassion",
       "description": "面对过度自责、羞耻或全盘自我贬低，区分具体责任与整个人的价值；在用户愿意时尝试一句更公平的自我表达。不否认真实伤害，也不强迫原谅自己。",
       "source": "code/skills/self-compassion/SKILL.md",
-      "source_sha256": "2daeef4cb971537cdf4294c628353ebdb732315657d562d21b928b870ddea4e2",
+      "source_sha256": "eca033015dc5d77535ec47d78787f888068bc8d9811047080b7989c4a77d6b30",
       "archive_path": "self-compassion/SKILL.md",
-      "export_sha256": "2daeef4cb971537cdf4294c628353ebdb732315657d562d21b928b870ddea4e2"
+      "export_sha256": "eca033015dc5d77535ec47d78787f888068bc8d9811047080b7989c4a77d6b30"
     },
     {
       "id": "small-step",
       "description": "用户明确请求具体帮助时，围绕当下目标提供一个可逆、可选择、能停止的小步骤。先确认现实约束，不把所有求助都转成心理练习，不要求报告完成。",
       "source": "code/skills/small-step/SKILL.md",
-      "source_sha256": "517ae9a58c27e70a383a3798e5b6347ceee93e8b3872984a3f0cdebb97616c4d",
+      "source_sha256": "f18c94d04ab0a7d18b5565c38158821ae84130188c81317b88311f572559e5f1",
       "archive_path": "small-step/SKILL.md",
-      "export_sha256": "517ae9a58c27e70a383a3798e5b6347ceee93e8b3872984a3f0cdebb97616c4d"
+      "export_sha256": "f18c94d04ab0a7d18b5565c38158821ae84130188c81317b88311f572559e5f1"
     },
     {
       "id": "three-good-things",
       "description": "用户情绪较平稳且愿意轻量回顾一天时，邀请说一件到三件还行的小事；可跳过原因、少于三件或停止。重建标签仅作参考，不能把练习强加给正在痛苦的人。",
       "source": "code/skills/three-good-things/SKILL.md",
-      "source_sha256": "b3e85b5c1248e1acea8b9e1510bacd4ffef2c21ba229106b4ee71b52eeebf3ec",
+      "source_sha256": "6da80a65e7bab8a2a1c55cf49819cba6b95ffee42b0364551cebbaf9f4dd50a9",
       "archive_path": "three-good-things/SKILL.md",
-      "export_sha256": "5f019d0ac9d9cfe8d19a69b948babd1339206de73dab4c2e2dbdefe0b68e7f86"
+      "export_sha256": "092ad4f5abf266419f6222e2b0be4fe899120ac9a463b9f43122f6829d017c71"
     },
     {
       "id": "urge-surf",
       "description": "用户想联系或查看前任、同时希望暂缓冲动时，帮助拉开感受与行动的间隔。使用可选择的暂停或未发送草稿，不强制写给 AI，不把所有联系视为问题。",
       "source": "code/skills/urge-surf/SKILL.md",
-      "source_sha256": "10eec30e469f9a205395ad346e663b058e00c6eda284d7778f37da1a52e57c93",
+      "source_sha256": "3b4591a55d4431d373a425492b34e6154f68f38ef122e1b0240e2939cbfe6653",
       "archive_path": "urge-surf/SKILL.md",
-      "export_sha256": "10eec30e469f9a205395ad346e663b058e00c6eda284d7778f37da1a52e57c93"
+      "export_sha256": "3b4591a55d4431d373a425492b34e6154f68f38ef122e1b0240e2939cbfe6653"
     }
   ],
   "functions": [
@@ -144,16 +144,16 @@
   ],
   "artifacts": {
     "wanfeng-system.md": {
-      "sha256": "ddc9cfa22ba2e0bd191b5c03c5313ac1c2808a5ed391715aa0e68df584a3469e",
-      "bytes": 18060
+      "sha256": "b79616f122f75eae1abdecbd27cc170aff5953a075673bef187b4662eeb55a2a",
+      "bytes": 16997
     },
     "skills.zip": {
-      "sha256": "ad7190ace5b8c63233e1d90b970eec8857d06f3e959aa4506fa418e9a53b64d8",
-      "bytes": 29836
+      "sha256": "8b8a866ebb792d9cec8a694bb94c5f8965b13cbeba64c7415f09a0f541cff7f9",
+      "bytes": 29628
     },
     "wanfeng-model.json": {
-      "sha256": "3389a2ff506b8e962390ed8107eef5bf7715fbcbc27f08ccd4d1365f8afc3399",
-      "bytes": 20180
+      "sha256": "e366c256d17afbdb365657f736a0067f0910a1bd3a63826989de405fd571441f",
+      "bytes": 19117
     },
     "wanfeng_reasoning.py": {
       "sha256": "18b98b492b9d7a5825b4e700f87888ddc4789e8269ff21f1388571cc3b53f7de",
