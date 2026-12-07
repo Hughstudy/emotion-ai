@@ -650,7 +650,7 @@ def render_report(run_a, run_b, rows, label_a, label_b, judge="quality", note=No
             f"| 首轮路由命中 | {fmt(ma['first_turn_route_hit'])} | {fmt(mb['first_turn_route_hit'])} |",
             f"| 生成+评审费用（¥） | {fmt(ma['cost_cny'])} | {fmt(mb['cost_cny'])} |", ""]
     if ma["ai_flavor"] and mb["ai_flavor"]:
-        out += ["## AI 味表面特征（规则计数，越低越好；只作参考）", "",
+        out += ["## AI 味表面特征与口语感（规则计数，只作参考；特征越低越好，口语感见表内说明）", "",
                 ai_flavor.render({label_a: ma["ai_flavor"], label_b: mb["ai_flavor"]}), ""]
     out += ["## 逐场景结果", "", "| 场景 | 结果 | 理由（A/B 顺序） |", "|---|---|---|"]
     for row in sorted(rows, key=lambda item: item["scenario"]):

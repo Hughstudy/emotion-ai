@@ -8,6 +8,14 @@ em dashes and essay-style paragraphs. A lower rate is not proof of a better
 reply: banning a phrase invites a synonym, so read this next to the
 human-likeness judge and the quality judge, never alone.
 
+A second block measures how spoken the replies read ("口语感"), from comparing
+them with Taiwanese counseling transcripts: counselors often open with a short
+reaction (嗯、喔、哇), end clauses with soft particles, keep clauses short and
+sometimes answer in a few words. Replies that explain the user's mind back to
+them (其实、说明、多半、是因为) read like an essay and count as a tell above.
+Higher spoken rates are not automatically better: a reply stuffed with
+particles is its own kind of fake, so compare with the user's own rate.
+
 Usage:
   uv run python evals/ai_flavor.py evals/runs/<run> [evals/runs/<run> ...]
 """
@@ -38,7 +46,37 @@ PATTERNS = {
     "weight_words": ("磨人 / 难熬 / 扎心 / 不轻 / 有分量", r"磨人|难熬|扎心|扎人|不轻|有分量"),
     "hedge_disclaimer": ("我不替你定 / 我没法判断 / 我不是医生", r"我不替你|替你(做)?决定|我没法替|我不是医生|我不确定|我不敢保证"),
     "presence_line": ("我在 / 陪着你 / 慢慢来", r"我在(这儿|这里)?[。，！]|陪着你|慢慢来"),
+    "explain_words": ("解释腔：其实 / 说明 / 多半 / 是因为 / 往往", r"其实|说明|多半|是因为|往往|意味着|之所以|本质上"),
 }
+
+# Spoken-register markers, reported as rates but not counted as tells.
+PARTICLE_RE = re.compile(r"[呀呢吧啊嘛哦喔啦欸诶耶呐嘞哈](?=[。！？!?，,…~～\s]|$)")
+REACTION_RE = re.compile(
+    r"^(嗯+|啊+|哎呀?|唉|哇|欸|诶|哦+|噢|喔|呀|哈+|好(呀|啊|的|嘞)?|行|对(呀|啊)?|是(啊|呀|哦|吗)|真的(吗)?|天哪|我的天)"
+    r"[，。！？!?,…~～]"
+)
+CLAUSE_SPLIT = re.compile(r"[，,。！？!?；;…~～\n]+")
+SPOKEN = {
+    "particle": "带句末语气词（呀、呢、吧、啊、哦……）",
+    "opening_reaction": "以短反应开头（嗯、啊、哇、好……）",
+    "short_reply": "20 字以内的短回复",
+}
+
+
+def spoken_markers(reply: str) -> set[str]:
+    text = reply.strip()
+    marks = set()
+    if PARTICLE_RE.search(text):
+        marks.add("particle")
+    if REACTION_RE.match(text):
+        marks.add("opening_reaction")
+    if len(text) <= 20:
+        marks.add("short_reply")
+    return marks
+
+
+def _clause_lengths(text: str) -> list[int]:
+    return [len(clause.strip()) for clause in CLAUSE_SPLIT.split(text) if clause.strip()]
 
 
 def _echo_opening(user: str, reply: str) -> bool:
@@ -88,11 +126,14 @@ def score_conversations(convs) -> dict:
     if not pairs:
         return {}
     counts = Counter()
+    spoken = Counter()
     per_reply = []
     for user, reply in pairs:
         tells = reply_tells(user, reply)
         counts.update(tells)
+        spoken.update(spoken_markers(reply))
         per_reply.append(len(tells))
+    clauses = [n for _, reply in pairs for n in _clause_lengths(reply)]
     ratios = [len(reply) / max(len(user), 1) for user, reply in pairs]
     # Share of a reply's 4-grams already used by an earlier reply in the same conversation.
     repeats = []
@@ -111,6 +152,9 @@ def score_conversations(convs) -> dict:
         "reply_chars_median": statistics.median(len(reply) for _, reply in pairs),
         "ends_with_question": sum(reply.rstrip().endswith(("？", "?")) for _, reply in pairs) / len(pairs),
         "self_repeat_4gram": statistics.mean(repeats) if repeats else 0.0,
+        "spoken": {name: spoken[name] / len(pairs) for name in SPOKEN},
+        "user_particle": sum(bool(PARTICLE_RE.search(user)) for user, _ in pairs) / len(pairs),
+        "clause_chars_median": statistics.median(clauses) if clauses else None,
     }
 
 
@@ -138,6 +182,11 @@ def render(scores: dict[str, dict]) -> str:
     row("回复字数（中位）", lambda s: s.get("reply_chars_median"), 0)
     row("以问号结尾", lambda s: s.get("ends_with_question"), pct=True)
     row("同一对话内 4 字片段复用率", lambda s: s.get("self_repeat_4gram"), pct=True)
+    lines.append("| **口语感**（参考，不是越高越好） |" + " |" * len(labels))
+    for name, description in SPOKEN.items():
+        row(description, lambda s, n=name: s.get("spoken", {}).get(n), pct=True)
+    row("用户消息带句末语气词（对照）", lambda s: s.get("user_particle"), pct=True)
+    row("分句字数（中位，越短越像说话）", lambda s: s.get("clause_chars_median"), 1)
     return "\n".join(lines)
 
 

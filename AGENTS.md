@@ -6,7 +6,7 @@
 
 判断回复好坏（评审、打分、版本对比）只用本地分析，不调用付费模型 API：
 
-1. **规则计数**：`uv run python evals/ai_flavor.py evals/runs/<a> evals/runs/<b>`，统计复述开头、「」引用、二选一提问、套话、破折号、长度比等。免费，但降低不等于变好。
+1. **规则计数**：`uv run python evals/ai_flavor.py evals/runs/<a> evals/runs/<b>`，统计复述开头、「」引用、二选一提问、套话、解释腔、破折号、长度比等，另列语气词、短回复这类口语感指标。免费，但降低不等于变好，口语感也不是越高越好。
 2. **Claude Code 盲评子代理**：`evals/skill_ab.py export-pairs` 导出随机打乱 A/B 的批次，每个子代理按 `evals/prompts/judge_blind_subagent.md` 评一个 `batches/batch-NN.md`，写到 `verdicts/`，再用 `import-verdicts` 对回版本。子代理只拿到评审说明和自己的批次：不告诉它哪版是新版、改动想达到什么，不让它读 `key.json`。
 3. **自己读转录稿**：看具体哪几轮好、哪几轮坏，比看平均分有用。
 

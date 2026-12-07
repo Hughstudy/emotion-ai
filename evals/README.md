@@ -11,7 +11,7 @@
 uv run python evals/skill_ab.py run --label baseline --git-ref HEAD --samples 2
 uv run python evals/skill_ab.py run --label candidate --samples 2
 
-# 2. AI 味规则计数（复述开头、「」引用、二选一提问、套话、破折号、长度比等）
+# 2. AI 味规则计数（复述开头、「」引用、二选一提问、套话、解释腔、破折号、长度比等）和口语感（语气词、短反应开头、短回复、分句字数）
 uv run python evals/ai_flavor.py evals/runs/<baseline> evals/runs/<candidate>
 
 # 3. 导出盲评批次：每对随机安排 A/B 位置；对照表写在 key.json，评审不能读
@@ -40,7 +40,7 @@ uv run python evals/skill_ab.py report evals/runs/<run>
 | `scenarios_holdout.yaml` | 18 个保留场景，调提示词时不看，只用来确认 |
 | `prompts/user_simulator.md` | 模拟用户：只看聊天记录，每轮输出内心反应、情绪分（0–100）和下一句话 |
 | `prompts/judge_blind_subagent.md` | 盲评子代理的评审说明：quality、humanlike 两个判断和五条红线 |
-| `ai_flavor.py` | AI 味表面特征的规则计数 |
+| `ai_flavor.py` | AI 味表面特征和口语感的规则计数 |
 | `skill_ab.py` | 生成对话、导出盲评批次、导入判决、汇总 |
 | `runs/` | 每次运行的 `config.json`（模型、提示词哈希）、`transcripts.jsonl`、`costs.json`；盲评目录里有批次、判决和报告。整个目录只留在本机，`.gitignore` 忽略，不进仓库 |
 
