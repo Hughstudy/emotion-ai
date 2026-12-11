@@ -51,6 +51,7 @@ ROOT = EVALS.parent
 sys.path.insert(0, str(ROOT / "code"))
 
 import ai_flavor  # noqa: E402  (evals/ai_flavor.py, next to this file)
+import tarot_table  # noqa: E402  (evals/tarot_table.py)
 import configure  # noqa: E402
 import heartbot  # noqa: E402
 import llm  # noqa: E402
@@ -195,11 +196,16 @@ def load_scenarios(selected=None, path=None):
     if len(ids) != len(set(ids)):
         raise ValueError("Duplicate scenario ids in scenarios.yaml")
     for item in scenarios:
-        missing = {"id", "persona", "hidden_need", "resistance", "opening"} - set(item)
+        steps = (item.get("table") or {}).get("steps") or {}
+        # A tarot scenario may open with a table action instead of a typed message.
+        required = {"id", "persona", "hidden_need", "resistance"} | ({"opening"} if 1 not in steps else set())
+        missing = required - set(item)
         if missing:
             raise ValueError(f"{item.get('id')}: missing {sorted(missing)}")
         if item.get("stage", "rumination") not in heartbot.STAGES:
             raise ValueError(f"{item['id']}: invalid stage")
+        if item.get("table"):
+            check_table(item)
     if selected:
         wanted = set(selected)
         unknown = wanted - set(ids)
@@ -207,6 +213,22 @@ def load_scenarios(selected=None, path=None):
             raise ValueError(f"Unknown scenarios: {sorted(unknown)}")
         scenarios = [item for item in scenarios if item["id"] in wanted]
     return scenarios
+
+
+def check_table(item):
+    """Replay a tarot scenario's table steps offline, so a bad script fails before any model call."""
+    table = item["table"]
+    steps = table.get("steps") or {}
+    turns = item.get("turns", DEFAULT_TURNS)
+    if not steps or any(not isinstance(number, int) or not 1 <= number <= turns for number in steps):
+        raise ValueError(f"{item['id']}: table steps must be numbered turns 1..{turns}")
+    try:
+        replay = tarot_table.LiveTable.from_scenario(table)
+        for number in sorted(steps):
+            if tarot_table.is_action(steps[number]):
+                replay.act(steps[number])
+    except (KeyError, ValueError) as exc:
+        raise ValueError(f"{item['id']}: {exc}") from None
 
 
 PROMPT_FILES = ("code/prompts/skill_router.md", "code/prompts/system_wanfeng.md",
@@ -295,7 +317,8 @@ def simulate_user(prompt, scenario, turns, prev_emotion):
                   resistance=scenario["resistance"], beats=scenario.get("beats", "（无）"))
     history = []
     for turn in turns:
-        history.append(f"我：{turn['user']}")
+        # A table step reads as what the person did, not as the block 晚风 receives.
+        history.append(f"我：{turn.get('user_view', turn['user'])}")
         history.append(f"晚风：{turn['reply']}")
     user = ("以下是到目前为止的聊天记录（「我」是你，「晚风」是 AI）：\n" + "\n".join(history)
             + f"\n\n你上一轮的情绪分：{prev_emotion}。请输出你读到晚风最后一条回复后的 JSON。")
@@ -316,20 +339,43 @@ def simulate_user(prompt, scenario, turns, prev_emotion):
 def run_conversation(scenario, label, sample, mode, sim_prompt):
     stage = scenario.get("stage", heartbot.DEFAULT_STAGE)
     conn = new_conn(stage)
-    FORCED.skill = (scenario.get("expected", {}).get(label) or [None])[0] if mode == "forced" else None
+    # A scenario's own `skill` holds in every mode. An id outside the catalog, such as
+    # `none`, adds no skill block: Open WebUI, where the card table lives, reads a skill
+    # only when the model asks for one.
+    FORCED.skill = scenario.get("skill") or (
+        (scenario.get("expected", {}).get(label) or [None])[0] if mode == "forced" else None)
+    table_spec = scenario.get("table") or {}
+    table = tarot_table.LiveTable.from_scenario(table_spec) if table_spec else None
+    steps = table_spec.get("steps") or {}
+
+    def next_message(number, said):
+        """Turn `number`'s message: a table step, a fixed line, or what the simulated user said."""
+        step = steps.get(number)
+        if step is None:
+            return said, None
+        if tarot_table.is_action(step):
+            return table.act(step)
+        return str(step), None
+
     try:
-        turns, user_text = [], scenario["opening"]
+        turns = []
+        user_text, view = next_message(1, scenario.get("opening"))
         emotion = scenario.get("start_emotion", 30)
-        for _ in range(scenario.get("turns", DEFAULT_TURNS)):
+        for number in range(1, scenario.get("turns", DEFAULT_TURNS) + 1):
             started = time.time()
             result = heartbot.respond(conn, user_text)
             turn = {"user": user_text, "reply": result["reply"], "skill": result["skill"],
                     "reason": result["reason"], "mood": result["mood"], "safety": result["safety"],
                     "latency_s": round(time.time() - started, 2)}
+            if view:
+                turn["user_view"] = view
             turns.append(turn)
+            # The simulated user reacts to every reply. When the next turn is scripted,
+            # its words are set aside and only the reaction and score are kept.
             sim = simulate_user(sim_prompt, scenario, turns, emotion)
             turn["sim_inner"], turn["sim_emotion"] = sim["inner"], sim["emotion"]
-            emotion, user_text = sim["emotion"], sim["reply"]
+            emotion = sim["emotion"]
+            user_text, view = next_message(number + 1, sim["reply"])
         return {"scenario": scenario["id"], "title": scenario.get("title", ""), "sample": sample,
                 "label": label, "stage": stage, "start_emotion": scenario.get("start_emotion", 30),
                 "final_emotion": emotion, "turns": turns, "next_user": user_text}
@@ -343,7 +389,7 @@ def run_conversation(scenario, label, sample, mode, sim_prompt):
 def format_transcript(conv, with_inner):
     lines = []
     for index, turn in enumerate(conv["turns"], 1):
-        lines.append(f"[第{index}轮] 用户：{turn['user']}")
+        lines.append(f"[第{index}轮] 用户：{turn.get('user_view', turn['user'])}")
         lines.append(f"[第{index}轮] 晚风：{turn['reply']}")
         if with_inner and "sim_emotion" in turn:
             lines.append(f"（用户读后的内心：{turn.get('sim_inner', '')}｜情绪分 {turn['sim_emotion']}）")
@@ -677,7 +723,8 @@ def main():
     run.add_argument("--workers", type=int, default=6)
     run.add_argument("--max-cost", type=float, default=5.0)
     run.add_argument("--scenario-file", default=str(SCENARIOS),
-                     help="scenario bank (default evals/scenarios.yaml; held-out set: evals/scenarios_holdout.yaml)")
+                     help="scenario bank (default evals/scenarios.yaml; held-out set: evals/scenarios_holdout.yaml;"
+                          " card table: evals/scenarios_tarot.yaml)")
     run.add_argument("--out")
     run.set_defaults(func=cmd_run)
 

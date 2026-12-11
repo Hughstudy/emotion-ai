@@ -29,6 +29,27 @@ uv run python scripts/run_openwebui.py start --port 8081
 
 其他命令操作同一个实例时，需要使用相同的 `--port`。脚本不会接管其他已经占用该端口的服务。
 
+## 晚风牌桌
+
+点晚风输入框旁的「抽牌」、回复里的「去牌桌玩一局」，或打开[边抽边聊](http://127.0.0.1:8080/?model=wanfeng&tarot=1)，可以同时看到牌桌、聊天记录和输入框。桌面上牌桌在侧边，窄屏放在聊天上方。打开、收起或查看已经翻开的牌都可以继续用同一个聊天输入框。
+
+实时牌桌上的每个动作都对应原生聊天中的一个用户回合：开局写下想问的事并点「先说给晚风」（可以跳过）、每次新翻牌、整组翻开后点「连起来看看」或「这局到这儿」。写下的那件事会跟着这局的每条消息一起发送，翻牌消息另外包含刚翻的牌位、牌上的画面和牌义、本局进度以及已公开的牌位。「这局到这儿」发出后，牌桌回到开局，可以换一件事再翻。聊天里这些消息折叠成一行标签，点开能看到完整内容。晚风按当前分支正常收取对话，包括中途的回复、用户的纠正和打开记忆后可用的相关往事。查看同一张牌不会再次请求模型。已有草稿或附件时，牌会先追加到原输入框；上一轮正在回复时，桌上给出重试入口。每次实际发送按当前模型的普通对话计费。单牌、三张「时间之河」和四张「心事罗盘」共用 22 张大阿卡纳，每组内各张牌互异。刷新页面或换到另一段对话会开新局。
+
+[独立牌桌](http://127.0.0.1:8080/static/wanfeng-tarot/index.html)继续提供本地翻牌和整组故事。用浏览器另开标签时，独立牌桌会根据同源的已保存对话地址显示「带回这段聊天」；从书签、首页或没有来源地址的标签打开，则显示「带进晚风聊天」。
+
+带回整组时，草稿包括牌阵、按位置排列的牌和它们的画面、牌义、桌上的故事、可选的关注牌位，以及「一起读成故事」或「直接听故事」。发送后，由这段聊天当前用的模型接着读。共读可以接一句、改个细节，也可以说「跳过」。开启记忆时，沟通偏好可以影响回应方式。实时牌桌上写下的想问的事，以及草稿前后自己补写的话，可以用来查找相关往事；牌上的画面、牌义、牌位和桌上的故事不参与往事检索。Open WebUI 照常保存聊天，记忆整理会跳过所有带牌桌标记的消息，其中的想问的事也不写进记忆，后续真实自述按原设置处理。
+
+牌桌源文件在 `openwebui/tarot/`。启动器从 `.openwebui/static/` 提供静态资源，借 Open WebUI 自带的 `loader.js` 加载聊天内的抽牌按钮。使用该静态目录的实例执行 `sync` 后，刷新聊天页即可看到更新。从尚未使用该目录的旧版本升级时，先重启服务，再执行 `sync` 更新原有晚风配置。
+
+<details>
+<summary>牌背插画的生成记录</summary>
+
+[牌背](../openwebui/tarot/card-back.webp)使用内置 imagegen 生成，随页面以 WebP 格式提供。提示词如下。
+
+> An original illustrated tarot card back for 晚风, portrait 2:3 artwork, edge to edge dark indigo ink. Moonlit wind over water, a pale crescent moon above a small, distant horizon, rippling lines mirrored around a compass star, fine pale gold and ivory woodcut linework, a restrained ornamental frame inset on all sides, warm handprinted paper grain. Spacious, quiet, inviting, legible at playing-card size. Flat print artwork only, no lettering, numbers, or mockup.
+
+</details>
+
 ## 模型服务与密钥
 
 连接在 Open WebUI 自己的管理界面里填写：**设置 → 管理员 → 外部连接**（`/admin/settings/connections`）。首次启动时预填一条没有密钥的 `https://api.deepseek.com`，点开后填「API 密钥」即可；用其他服务时把「接口地址」改成它的 Base URL，或另外添加一条连接。
@@ -114,6 +135,7 @@ uv run python scripts/export_openwebui.py --output /tmp/wanfeng-imports
 | `wanfeng-system.md` | 可粘贴到模型 system prompt 的适配版本 |
 | `wanfeng-model.json` | 单个 Open WebUI `ModelForm` 对象，由启动脚本调用 API 导入 |
 | `skills.zip` | 14 个 `<skill-id>/SKILL.md` 目录，可在 Workspace → Skills 导入 |
+| `wanfeng-tarot.zip` | 牌桌页面、牌背、样式与牌面文字。启动脚本会安装在专用静态目录，由同一个 Open WebUI 实例提供 |
 | `wanfeng_reasoning.py` | 「晚风思考强度」过滤器，单文件，可在「函数」页面导入 |
 | `manifest.json` | 来源文件、技能 ID、能力边界、生成文件哈希 |
 

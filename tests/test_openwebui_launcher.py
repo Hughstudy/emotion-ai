@@ -31,6 +31,9 @@ def bundle(tmp_path):
     (tmp_path / "wanfeng-model.json").write_text(json.dumps(model), encoding="utf-8")
     for name in (launcher.FILTER_FILE, launcher.MEMORY_FILTER_FILE):
         (tmp_path / name).write_text('"""\ntitle: test\n"""\nclass Filter:\n    pass\n', encoding="utf-8")
+    with zipfile.ZipFile(tmp_path / "wanfeng-tarot.zip", "w") as archive:
+        for name in launcher.TAROT_FILES:
+            archive.writestr(f"{launcher.TAROT_DIRECTORY}/{name}", f"test {name}")
     return tmp_path
 
 
@@ -41,6 +44,7 @@ class FakeAPI:
         self.skills = {}
         self.models = {}
         self.functions = {}
+        self.banners = []
         self.available = []
         self.writes = []
         self.signins = 0
@@ -50,7 +54,9 @@ class FakeAPI:
 
     def request(self, path, data=None, *, missing_ok=False):
         if data is None:
-            if path.startswith("/api/v1/skills/id/"):
+            if path == "/api/v1/configs/banners":
+                value = self.banners
+            elif path.startswith("/api/v1/skills/id/"):
                 value = self.skills.get(path.rsplit("/", 1)[1])
             elif path.startswith("/api/v1/models/model?"):
                 value = self.models.get(parse_qs(urlsplit(path).query)["id"][0])
@@ -69,6 +75,9 @@ class FakeAPI:
             return deepcopy(value)
         self.writes.append((path, deepcopy(data)))
         value = deepcopy(data)
+        if path == "/api/v1/configs/banners":
+            self.banners = value["banners"]
+            return deepcopy(self.banners)
         if path.startswith("/api/v1/functions/"):
             if path == "/api/v1/functions/create":
                 assert value["id"] not in self.functions
@@ -137,12 +146,18 @@ def test_server_environment_passes_no_shell_credentials_and_persists_ui_settings
 
 def test_first_boot_creates_resources_and_regular_restart_preserves_edits(bundle):
     api = FakeAPI()
-    assert launcher.sync_resources(api, bundle) == {"created": 5, "updated": 0, "kept": 0}
+    existing_banner = {"id": "local-message", "content": "已有公告"}
+    api.banners.append(existing_banner)
+    assert launcher.sync_resources(api, bundle) == {"created": 6, "updated": 0, "kept": 0}
     assert [path for path, _ in api.writes] == [
+        "/api/v1/configs/banners",
         "/api/v1/skills/create", "/api/v1/skills/create",
         "/api/v1/functions/create", f"/api/v1/functions/id/{FILTER}/toggle",
         "/api/v1/functions/create", f"/api/v1/functions/id/{MEMORY}/toggle", "/api/v1/models/create",
     ]
+    assert api.banners == [existing_banner, launcher.TAROT_BANNER]
+    assert f"]({launcher.TAROT_LIVE_PAGE})" in api.banners[-1]["content"]
+    assert api.banners[-1]["dismissible"]
     assert api.functions[FILTER]["is_active"] is True and api.functions[MEMORY]["is_active"] is True
     assert api.models["wanfeng"]["meta"]["filterIds"] == [FILTER, MEMORY]
     api.skills["hold-space"]["content"] = "用户编辑的技能"
@@ -151,7 +166,7 @@ def test_first_boot_creates_resources_and_regular_restart_preserves_edits(bundle
     api.functions[FILTER]["is_active"] = False  # Switched off in the UI.
     snapshot = deepcopy((api.skills, api.models, api.functions))
     api.writes.clear()
-    assert launcher.sync_resources(api, bundle) == {"created": 0, "updated": 0, "kept": 5}
+    assert launcher.sync_resources(api, bundle) == {"created": 0, "updated": 0, "kept": 6}
     assert not api.writes
     assert (api.skills, api.models, api.functions) == snapshot
 
@@ -166,7 +181,7 @@ def test_explicit_sync_updates_content_but_keeps_the_chosen_base_model(bundle):
     api.functions[FILTER]["content"] = "旧过滤器"
     api.functions[FILTER]["is_active"] = False
     api.writes.clear()
-    assert launcher.sync_resources(api, bundle, overwrite=True) == {"created": 0, "updated": 3, "kept": 2}
+    assert launcher.sync_resources(api, bundle, overwrite=True) == {"created": 0, "updated": 3, "kept": 3}
     paths = [path for path, _ in api.writes]
     assert paths == ["/api/v1/skills/id/hold-space/update", f"/api/v1/functions/id/{FILTER}/update",
                      f"/api/v1/functions/id/{FILTER}/toggle", "/api/v1/models/model/update"]
@@ -175,7 +190,23 @@ def test_explicit_sync_updates_content_but_keeps_the_chosen_base_model(bundle):
     assert api.models["wanfeng"]["params"]["system"] == "温和倾听。"
     assert api.functions[FILTER]["is_active"] is True
     api.writes.clear()
-    assert launcher.sync_resources(api, bundle, overwrite=True) == {"created": 0, "updated": 0, "kept": 5}
+    assert launcher.sync_resources(api, bundle, overwrite=True) == {"created": 0, "updated": 0, "kept": 6}
+    assert not api.writes
+
+
+@pytest.mark.parametrize("old_invitation", launcher.OLD_TAROT_INVITATIONS)
+def test_upgrade_updates_the_old_game_invitation_and_preserves_local_banner_edits(bundle, old_invitation):
+    api = FakeAPI()
+    other = {"id": "local", "content": "自己的公告。"}
+    old = {**launcher.TAROT_BANNER, "content": old_invitation, "dismissible": False}
+    api.banners = [other, old]
+    launcher.sync_resources(api, bundle)
+    assert api.banners == [other, old]
+    launcher.sync_resources(api, bundle, overwrite=True)
+    assert api.banners == [other, {**old, "content": launcher.TAROT_BANNER["content"]}]
+    api.banners[1]["content"] = "本机写的邀请。"
+    api.writes.clear()
+    launcher.sync_resources(api, bundle, overwrite=True)
     assert not api.writes
 
 
@@ -214,7 +245,27 @@ def test_setup_hint_never_breaks_start(monkeypatch, capsys):
     assert capsys.readouterr().out == ""
 
 
-def test_server_and_api_only_use_loopback(monkeypatch, tmp_path):
+def test_sync_refreshes_only_bundled_public_files(bundle, tmp_path):
+    runtime = tmp_path / "runtime"
+    target = runtime / "static" / launcher.TAROT_DIRECTORY
+    target.mkdir(parents=True)
+    (target / "index.html").write_text("old page")
+    loader = target.parent / "loader.js"
+    loader.write_bytes(b"initBrand() // keep this")
+    with zipfile.ZipFile(bundle / "wanfeng-tarot.zip", "a") as archive:
+        archive.writestr("extra.txt", "private")
+    launcher.install_tarot_page(bundle, runtime)
+    assert {path.name for path in target.iterdir()} == set(launcher.TAROT_FILES)
+    assert (target / "index.html").read_text() == "test index.html"
+    assert set((runtime / "static").iterdir()) == {target, loader}
+    entry = f';void import("/static/{launcher.TAROT_DIRECTORY}/{launcher.CHAT_GAME_SCRIPT}");'
+    assert loader.read_text() == "initBrand() // keep this\n" + entry + "\n"
+    first_install = loader.stat()
+    launcher.install_tarot_page(bundle, runtime)
+    assert loader.stat().st_ino == first_install.st_ino
+
+
+def test_server_and_api_only_use_loopback(monkeypatch, tmp_path, bundle):
     executable = tmp_path / "open-webui"
     executable.touch()
     runtime = tmp_path / "runtime"
@@ -244,8 +295,17 @@ def test_server_and_api_only_use_loopback(monkeypatch, tmp_path):
 
     monkeypatch.setattr(launcher, "EXECUTABLE", executable)
     monkeypatch.setattr(launcher, "RUNTIME", runtime)
+    monkeypatch.setattr(launcher, "GENERATED", bundle)
     monkeypatch.setattr(launcher.socket, "socket", Socket)
-    monkeypatch.setattr(launcher.subprocess, "Popen", lambda command, **kwargs: calls.append((command, kwargs)) or Process())
+    def start_webui(command, **kwargs):
+        calls.append((command, kwargs))
+        # The real server replaces its runtime loader before answering /health.
+        static = Path(kwargs["env"]["STATIC_DIR"])
+        static.mkdir(parents=True, exist_ok=True)
+        (static / "loader.js").write_text("// stock")
+        return Process()
+
+    monkeypatch.setattr(launcher.subprocess, "Popen", start_webui)
     monkeypatch.setattr(launcher.LocalAPI, "request", lambda self, path: {"status": True})
     monkeypatch.setattr(launcher, "sync_resources", lambda *args, **kwargs: {"created": 4})
     monkeypatch.setattr(launcher, "setup_hint", lambda *args: None)
@@ -255,6 +315,10 @@ def test_server_and_api_only_use_loopback(monkeypatch, tmp_path):
     assert kwargs["cwd"] == runtime
     # Every state path follows the runtime folder, the database included.
     assert kwargs["env"]["DATA_DIR"] == str(runtime / "data")
+    assert kwargs["env"]["STATIC_DIR"] == str(runtime / "static")
+    assert Path(kwargs["env"]["STATIC_DIR"], launcher.TAROT_DIRECTORY, "index.html").is_file()
+    loader = Path(kwargs["env"]["STATIC_DIR"], "loader.js").read_text()
+    assert loader.startswith("// stock\n") and launcher.CHAT_GAME_SCRIPT in loader
     assert kwargs["env"]["XDG_CACHE_HOME"] == str(runtime / "cache")
     assert "shell-secret" not in json.dumps(kwargs["env"])
     assert launcher.LocalAPI(8123).base == "http://127.0.0.1:8123"

@@ -4,7 +4,7 @@
   "default_connection": "https://api.deepseek.com",
   "default_base_model": "deepseek-flash",
   "source_prompt": "code/prompts/system_wanfeng.md",
-  "source_prompt_sha256": "a543448976e4e62ff27002bd4fddc5581a65dcd6a5f0ad23950c169128ccf5a3",
+  "source_prompt_sha256": "d0a8a6f64a4b883546d78f7b876c02b4c3b73bbe1070da6e2ff48f9f9f2e3eef",
   "skill_count": 14,
   "skills": [
     {
@@ -144,24 +144,28 @@
   ],
   "artifacts": {
     "wanfeng-system.md": {
-      "sha256": "a8da15dfd213a8b7b718f5959d07ba66a79f3d07704d98b20f8442e598b56f1e",
-      "bytes": 18827
+      "sha256": "0366168367e7679fcb263beea3fe651da237b9f0c2e0943a7cd57d50a48d90d4",
+      "bytes": 24576
     },
     "skills.zip": {
       "sha256": "a641964862565525ddc0902f8ef292b1a297357e17cb89ab645f26e4bfc524cd",
       "bytes": 29658
     },
+    "wanfeng-tarot.zip": {
+      "sha256": "e5699fb2a7f275b583d0c21eccf86daf29186126f7293563d2bec4ef4c5c8392",
+      "bytes": 114012
+    },
     "wanfeng-model.json": {
-      "sha256": "5b148b829560c60ce39009fdf96d57c6b4b112737f141b63ebbd54a5c8bb5c1e",
-      "bytes": 20957
+      "sha256": "84ad328b5aca78f309a2c771f884596f9420e3166a6bb7a9d3a8db1e1edde11e",
+      "bytes": 26735
     },
     "wanfeng_reasoning.py": {
       "sha256": "18b98b492b9d7a5825b4e700f87888ddc4789e8269ff21f1388571cc3b53f7de",
       "bytes": 9333
     },
     "wanfeng_memory.py": {
-      "sha256": "65abe227d1581baef71b8fa3ce9fce25842690ca294870c90aa2fe7d095f2016",
-      "bytes": 60354
+      "sha256": "2dfd1ca2c42251429e814be2f91caa96dc899e2fa7e2277fdbe92b3e84b295fe",
+      "bytes": 63437
     }
   },
   "capabilities": {

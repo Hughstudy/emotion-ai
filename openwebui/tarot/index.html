@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="referrer" content="no-referrer">
+    <meta name="theme-color" content="#f7f4ed">
+    <title>晚风 · 塔罗牌桌</title>
+    <link rel="stylesheet" href="tarot.css">
+    <script src="tarot-readings.js" defer></script>
+    <script src="tarot.js" defer></script>
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="wordmark"><span class="brand-star" aria-hidden="true">✴</span><span id="table-brand">晚风</span></div>
+      <div class="table-links">
+        <a class="navigation" href="/?model=wanfeng">直接聊天 <span aria-hidden="true">↗</span></a>
+        <a id="enter-live" href="/?model=wanfeng&amp;tarot=1">边抽边聊</a>
+      </div>
+      <button class="quiet" id="close-game" type="button" hidden>回去聊天</button>
+    </header>
+    <main class="spread">
+      <div id="spread-picker" role="group" aria-label="选择牌阵">
+        <button id="layout-single" data-layout="single" type="button" aria-pressed="true">
+          <span class="picker-mark" aria-hidden="true"></span><span>单牌</span>
+        </button>
+        <button id="layout-river" data-layout="river" type="button" aria-pressed="false">
+          <span class="picker-mark" aria-hidden="true"></span><span>时间之河<small>三张</small></span>
+        </button>
+        <button id="layout-compass" data-layout="compass" type="button" aria-pressed="false">
+          <span class="picker-mark" aria-hidden="true"></span><span>心事罗盘<small>四张</small></span>
+        </button>
+      </div>
+      <div id="live-strip" hidden>
+        <form id="live-ask" hidden>
+          <label for="live-question">想带着哪件事来翻？</label>
+          <div class="ask-row">
+            <input id="live-question" type="text" maxlength="60" autocomplete="off" enterkeyhint="send"
+              placeholder="写一句，不写也能翻">
+            <button id="live-ask-send" type="submit" disabled>先说给晚风</button>
+          </div>
+        </form>
+        <p id="live-question-shown" hidden></p>
+        <p class="live-line">
+          <span id="live-status" role="status" aria-live="polite">翻开一张，就发到聊天里。</span>
+          <button id="live-retry" type="button" hidden>再发一次</button>
+        </p>
+      </div>
+      <div class="table" aria-label="塔罗牌桌">
+        <div class="orbit" aria-hidden="true"></div>
+        <div class="deck" id="deck" role="group" aria-label="选一张牌">
+          <button class="back" type="button" aria-label="翻开左边的牌"></button>
+          <button class="back" type="button" aria-label="翻开中间的牌"></button>
+          <button class="back" type="button" aria-label="翻开右边的牌"></button>
+        </div>
+        <div class="card-face" id="face" hidden aria-hidden="true">
+          <div class="front">
+            <span id="numeral"></span>
+            <canvas width="420" height="440" id="illustration"></canvas>
+            <span id="face-name"></span>
+          </div>
+        </div>
+        <div id="layout-board" role="group" aria-label="翻看牌阵中的牌" hidden></div>
+        <div class="table-note" aria-hidden="true">大阿卡纳 <span>·</span> <span id="deck-count">22 张</span></div>
+      </div>
+      <div class="reading">
+        <section id="welcome" aria-labelledby="welcome-title">
+          <h1 id="welcome-title">抽一张塔罗牌</h1>
+          <p class="intro" id="table-invitation">心里可以想着一件事，不想也行。挑一张顺眼的翻开。</p>
+          <button class="primary" id="surprise" type="button">替我选一张 <span aria-hidden="true">✧</span></button>
+          <p class="footnote">翻牌不联网，也不会自动发给晚风。</p>
+        </section>
+        <section id="layout-reading" aria-labelledby="layout-title" hidden>
+          <h1 id="layout-title" tabindex="-1"></h1>
+          <p id="layout-hint" role="status"></p>
+          <div id="layout-detail" hidden>
+            <h2 id="layout-detail-title"></h2>
+            <p id="layout-detail-meaning"></p>
+          </div>
+          <p id="layout-combination" hidden></p>
+          <button id="layout-reset" class="quiet" type="button" hidden>收起这局</button>
+        </section>
+        <section id="result" hidden aria-labelledby="card-name">
+          <h1 id="card-name" tabindex="-1"></h1>
+          <p id="meaning" class="meaning"></p>
+          <fieldset id="responses" hidden>
+            <legend><span id="responses-label">想多聊哪张牌？</span><small>可跳过</small></legend>
+            <div id="options"></div>
+          </fieldset>
+          <fieldset id="story-mode" hidden>
+            <legend>这组牌想怎么聊？</legend>
+            <label><input type="radio" name="story-mode" id="story-together" checked>一起读成故事<small>晚风先问一句</small></label>
+            <label><input type="radio" name="story-mode" id="story-direct">直接听故事</label>
+          </fieldset>
+          <div class="actions">
+            <button id="chat" class="primary" type="button"><span id="chat-label">带进晚风聊天</span> <span class="chat-arrow" aria-hidden="true">↗</span></button>
+            <button id="live-together" class="primary" type="button" hidden>连起来看看</button>
+            <button id="live-close" class="quiet" type="button" hidden>这局到这儿</button>
+            <button id="again" class="quiet" type="button">再抽一张</button>
+          </div>
+          <p class="footnote">牌会先放进输入框，可以添几句自己的话，点发送晚风才看得到。</p>
+          <div id="manual-handoff" hidden>
+            <p role="status">牌还在这儿。可以再试一次，或者复制下来，回聊天里粘贴。</p>
+            <textarea id="card-text" rows="5" readonly aria-label="可复制的牌面文字"></textarea>
+          </div>
+        </section>
+        <noscript><p>打开浏览器的 JavaScript 后即可翻牌，也可以直接进入晚风聊天。</p></noscript>
+      </div>
+    </main>
+  </body>
+</html>

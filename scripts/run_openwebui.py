@@ -17,6 +17,7 @@ import secrets
 import socket
 import subprocess
 import sys
+from tempfile import NamedTemporaryFile
 import time
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote
@@ -26,8 +27,9 @@ import zipfile
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
-from export_openwebui import (DEFAULT_CONNECTION, FILTER_FILE, FILTER_ID, FILTERS,
-                              MEMORY_FILTER_FILE, MEMORY_FILTER_ID, build_bundle)
+from export_openwebui import (CHAT_GAME_SCRIPT, DEFAULT_CONNECTION, FILTER_FILE, FILTER_ID, FILTERS,
+                              MEMORY_FILTER_FILE, MEMORY_FILTER_ID, TAROT_DIRECTORY,
+                              TAROT_FILES, TAROT_LIVE_PAGE, TAROT_PAGE, build_bundle)
 
 VERSION = "0.13.5"
 RUNTIME = ROOT / ".openwebui"
@@ -38,6 +40,15 @@ EXECUTABLE = ROOT / ".venv-openwebui" / "bin" / "open-webui"
 CREDENTIAL_NAME = re.compile(r"(KEYS?|TOKENS?|SECRET|PASSWORD|BASE_URLS?|API_CONFIGS)$")
 PROVIDER_PREFIXES = ("OPENAI_", "OLLAMA_", "SILICONFLOW_", "SILICON_FLOW_", "HEARTBOT_",
                      "DEEPSEEK_", "OPENROUTER_")
+# A new installation with no base models has no model description yet.
+OLD_TAROT_INVITATIONS = (
+    f"[抽一张塔罗牌]({TAROT_PAGE})，看看今天哪句话对你有共鸣。",
+    f"[去牌桌玩一局]({TAROT_PAGE})，或留在这里和晚风聊聊。",
+)
+TAROT_BANNER = {
+    "id": "wanfeng-tarot", "type": "info", "dismissible": True, "timestamp": 0,
+    "content": f"[边抽边聊]({TAROT_LIVE_PAGE})，或直接跟晚风说说今天的事。",
+}
 
 
 def inherited_environment() -> dict:
@@ -50,6 +61,9 @@ def server_environment(port: int, runtime: Path) -> dict:
     env = inherited_environment()
     env.update({
         "DATA_DIR": str(runtime / "data"),
+        # Only public assets live in this mount. The database and signing key
+        # stay outside it. 0.13.5 also copies its stock assets here at startup.
+        "STATIC_DIR": str(runtime / "static"),
         "HF_HOME": str(runtime / "cache" / "huggingface"),
         "XDG_CACHE_HOME": str(runtime / "cache"),
         "WEBUI_NAME": "晚风",
@@ -143,6 +157,34 @@ def skill_forms(bundle: Path):
             }
 
 
+def replace_public_file(destination: Path, content: bytes):
+    # Readers see the previous complete file until the replacement is ready.
+    with NamedTemporaryFile(dir=destination.parent, delete=False) as handle:
+        handle.write(content)
+    Path(handle.name).replace(destination)
+
+
+def install_tarot_page(bundle: Path, runtime: Path):
+    """Install the card game and its chat entry into the instance's public mount."""
+    target = runtime / "static" / TAROT_DIRECTORY
+    target.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(bundle / "wanfeng-tarot.zip") as archive:
+        for name in TAROT_FILES:
+            content = archive.read(f"{TAROT_DIRECTORY}/{name}")
+            destination = target / name
+            if destination.is_file() and destination.read_bytes() == content:
+                continue
+            replace_public_file(destination, content)
+
+    # The pinned frontend loads /static/loader.js on every app page. Keep any
+    # existing initializer, including a final line comment or an omitted semicolon.
+    loader = target.parent / "loader.js"
+    current = loader.read_bytes() if loader.exists() else b""
+    entry = f';void import("/static/{TAROT_DIRECTORY}/{CHAT_GAME_SCRIPT}");'.encode()
+    if entry not in current.splitlines():
+        replace_public_file(loader, current + b"\n" + entry + b"\n")
+
+
 def model_needs_sync(existing: dict, desired: dict) -> bool:
     """Compare editable values, accounting for Open WebUI 0.13.5's defaults.
 
@@ -202,6 +244,19 @@ def sync_resources(api: LocalAPI, bundle: Path, *, overwrite=False) -> dict:
     """Create missing resources; explicit sync may update only this bundle's IDs."""
     api.signin()
     counts = {"created": 0, "updated": 0, "kept": 0}
+    # WEBUI_BANNERS is only a first-run seed. Add our link through the native
+    # API so older installations also show it and existing announcements stay.
+    banners = api.request("/api/v1/configs/banners")
+    invitation = next((item for item in banners if item["id"] == TAROT_BANNER["id"]), None)
+    if invitation is None:
+        api.request("/api/v1/configs/banners", {"banners": [*banners, TAROT_BANNER]})
+        counts["created"] += 1
+    elif overwrite and invitation.get("content") in OLD_TAROT_INVITATIONS:
+        invitation["content"] = TAROT_BANNER["content"]
+        api.request("/api/v1/configs/banners", {"banners": banners})
+        counts["updated"] += 1
+    else:
+        counts["kept"] += 1
     for form in skill_forms(bundle):
         existing = api.request(f"/api/v1/skills/id/{quote(form['id'])}", missing_ok=True)
         if existing is None:
@@ -287,8 +342,11 @@ def serve(port: int):
             time.sleep(0.5)
         else:
             raise RuntimeError("Open WebUI 启动超时")
+        # Open WebUI recopies its stock loader on startup, before /health.
+        install_tarot_page(GENERATED, RUNTIME)
         counts = sync_resources(api, GENERATED)
         print(f"晚风已就绪：http://127.0.0.1:{port}/?model=wanfeng；资源：{counts}", flush=True)
+        print(f"边抽边聊：http://127.0.0.1:{port}{TAROT_LIVE_PAGE}", flush=True)
         print_setup_hint(api, port)
         print("按 Ctrl+C 停止。修改源提示词后，另开终端运行同一脚本的 sync 命令。", flush=True)
         process.wait()
@@ -317,6 +375,7 @@ def main(argv=None):
             print(f"已生成可导入资源：{GENERATED}")
         elif args.command == "sync":
             api = LocalAPI(args.port)
+            install_tarot_page(GENERATED, RUNTIME)
             print(sync_resources(api, GENERATED, overwrite=True))
             print_setup_hint(api, args.port)
         else:

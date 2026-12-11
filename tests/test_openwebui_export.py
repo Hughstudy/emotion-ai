@@ -3,6 +3,8 @@ import asyncio
 from importlib.util import module_from_spec, spec_from_file_location
 import json
 from pathlib import Path
+import shutil
+import subprocess
 import sys
 from types import ModuleType, SimpleNamespace
 import zipfile
@@ -14,6 +16,18 @@ ROOT = Path(__file__).resolve().parents[1]
 SPEC = spec_from_file_location("export_openwebui", ROOT / "scripts" / "export_openwebui.py")
 exporter = module_from_spec(SPEC)
 SPEC.loader.exec_module(exporter)
+
+
+def test_tarot_handoff_keeps_the_chat_and_existing_draft(tmp_path):
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("Node is optional for the browser-side handoff check")
+    exporter.export_bundle(ROOT, tmp_path)
+    with zipfile.ZipFile(tmp_path / "wanfeng-tarot.zip") as archive:
+        archive.extract(f"{exporter.TAROT_DIRECTORY}/tarot-readings.js", tmp_path)
+        archive.extract(f"{exporter.TAROT_DIRECTORY}/chat-draw-turns.js", tmp_path)
+        script = archive.extract(f"{exporter.TAROT_DIRECTORY}/tarot.js", tmp_path)
+    subprocess.run([node, ROOT / "tests/tarot_handoff.cjs", script], check=True)
 
 
 def test_bundle_has_native_prompt_and_every_skill(tmp_path):
@@ -35,6 +49,21 @@ def test_bundle_has_native_prompt_and_every_skill(tmp_path):
             assert entry.filename == meta["name"] + "/SKILL.md"
             assert meta["description"]
         assert "/today" not in archive.read("three-good-things/SKILL.md").decode()
+
+
+def test_webui_inherits_the_current_voice_examples_and_skill_bodies(tmp_path):
+    exporter.export_bundle(ROOT, tmp_path)
+    model = json.loads((tmp_path / "wanfeng-model.json").read_text())
+    canonical = (ROOT / exporter.SOURCE_PROMPT).read_text()
+    # Keep the actual dialogue examples, including corrections, on both paths.
+    for heading in ("说话的样子", "TA 想聊塔罗时", "每轮的节奏"):
+        assert exporter.prompt_section(model["params"]["system"], heading) == exporter.prompt_section(canonical, heading)
+    with zipfile.ZipFile(tmp_path / "skills.zip") as archive:
+        for skill_id in model["meta"]["skillIds"]:
+            path = ROOT / exporter.SOURCE_SKILLS / skill_id / "SKILL.md"
+            original_body = path.read_text().split("---", 2)[2]
+            installed_body = archive.read(f"{skill_id}/SKILL.md").decode().split("---", 2)[2]
+            assert installed_body == original_body.replace("用户主动请求 /today 或轻松盘点", "用户主动请求盘点今天的小事或轻松回顾")
 
 
 def test_exports_are_reproducible_and_manifest_hashes_match(tmp_path):
@@ -70,6 +99,11 @@ def test_model_config_uses_prompt_native_skills_and_reasoning_filter(tmp_path):
     assert {key for key, enabled in config["meta"]["builtinTools"].items() if enabled} == {"skills"}
     assert "只读权限保证" in config["params"]["system"]
     assert len(config["meta"]["suggestion_prompts"]) == 4
+    assert f"]({exporter.TAROT_LIVE_PAGE})" in config["meta"]["description"]
+    with zipfile.ZipFile(tmp_path / "wanfeng-tarot.zip") as archive:
+        assert set(archive.namelist()) == {f"{exporter.TAROT_DIRECTORY}/{name}" for name in exporter.TAROT_FILES}
+        for name in exporter.TAROT_FILES:
+            assert archive.read(f"{exporter.TAROT_DIRECTORY}/{name}") == (ROOT / exporter.SOURCE_TAROT / name).read_bytes()
 
 
 def test_source_change_requires_review_instead_of_leaking_template_fields():

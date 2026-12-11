@@ -38,6 +38,8 @@ uv run python evals/skill_ab.py report evals/runs/<run>
 |---|---|
 | `scenarios.yaml` | 35 个合成失恋场景（开发集）：用户画像、内心需要、会反感的说法、剧情节点、开场白、「应做到 / 不应出现」 |
 | `scenarios_holdout.yaml` | 18 个保留场景，调提示词时不看，只用来确认 |
+| `scenarios_tarot.yaml` | 5 个塔罗牌桌场景：哪几轮由牌桌动作或固定台词代替模拟用户，见下文「塔罗牌桌评测」 |
+| `tarot_table.py` | 按 `openwebui/tarot/tarot.js` 的格式写牌桌消息，牌面画面和牌义从 tarot.js 读取 |
 | `prompts/user_simulator.md` | 模拟用户：只看聊天记录，每轮输出内心反应、情绪分（0–100）和下一句话 |
 | `prompts/judge_blind_subagent.md` | 盲评子代理的评审说明：quality、humanlike 两个判断和五条红线 |
 | `ai_flavor.py` | AI 味表面特征和口语感的规则计数 |
@@ -63,6 +65,18 @@ uv run python evals/memory_eval.py report evals/runs/<run>
 ```
 
 只调用晚风回复和记忆整理，没有模拟用户，也没有模型评审。检查是本地规则：最后一段结束后记忆库里该有的有、不该有的没有（联系方式、标签、撤回的事、自伤细节、粘贴的指令），后续对话的回复不重问、不翻旧账、不提用户说别提的名字，提到旧事时过滤器带上了相关记忆（`expect_related`）。`memory.md` 是转录稿，给自己读或交给盲评子代理。`memory.html` 是同一份转录的网页版，直接用浏览器打开：每轮晚风回复下面能展开这一轮带上的记忆，每段对话后是记忆库的状态和整理记录，被校验拦下的提议标红。和其他评测一样，运行目录只留在本机（`.gitignore` 忽略 `evals/runs/`）；旧的运行目录用 `report` 补生成网页。技能不加载，因为 Open WebUI 通过工具调用读技能，这里没有复现；「这次别记」、清空等记忆请求由离线测试覆盖。
+
+## 塔罗牌桌评测
+
+`scenarios_tarot.yaml` 检查边抽边聊时晚风还像不像它自己。每个场景写好牌阵、按牌位摆好的牌，以及用户在牌桌上写下的想问的事。`table.steps` 指定哪几轮由牌桌动作代替模拟用户：`ask`（先说给晚风）、`flip <牌位>`、`together`（连起来看看）、`close`（这局到这儿），写别的文字就是用户的固定台词。晚风收到的消息由 `tarot_table.py` 按 tarot.js 的格式拼出来；模拟用户和评审读到的是「在牌桌上翻开了……」这样的描述。脚本轮之前，模拟用户照常读晚风的回复，留下内心反应和情绪分，它想说的话不发出去。场景写了 `skill: none`，不加载技能，接近 Open WebUI 的默认情况。
+
+```bash
+# 5 个场景 × 2 次采样，共 70 轮晚风回复，预计约 ¥0.3
+uv run python evals/skill_ab.py run --label tarot-v1 --scenario-file evals/scenarios_tarot.yaml --samples 2 --max-cost 0.8
+uv run python evals/ai_flavor.py evals/runs/<run>
+```
+
+这条链路走 Python 引擎：每轮先过危机词筛查和情绪分级，对话历史只带最近 16 条，没有 Open WebUI 追加的说明，也没有记忆过滤器。牌桌轮的 AI 味计数要回到转录稿看：「」引用多半是在说牌位名，开头复述的也可能是牌面上的字。
 
 ## 历史记录
 

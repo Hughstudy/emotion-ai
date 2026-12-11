@@ -24,6 +24,7 @@ import datetime
 import json
 import logging
 import os
+import re
 
 from pydantic import BaseModel, Field
 
@@ -34,6 +35,17 @@ MEMORY_RULES = ""  # inline-prompt: 记忆整理
 
 log = logging.getLogger("wanfeng.memory")
 NOTES_HEADER = "## 系统刚执行的记忆操作（真实结果，照实告诉 TA，不夸大也不打折）"
+# The tarot draft includes this marker even when the user adds their own text above it.
+TAROT_HEADER = "【晚风塔罗】"
+# Endings of the editable handoffs and live table messages produced by the card table.
+TAROT_DRAFT_ENDINGS = (
+    "想听晚风聊聊这张牌。", "想听晚风聊聊这组牌。", "接着刚才的话聊聊这张牌。",
+    "想带着这件事翻牌。", "把这几张连起来看看。", "这局先到这儿。",
+)
+TAROT_END = re.compile("|".join(map(re.escape, TAROT_DRAFT_ENDINGS)))
+# The live table puts the question the person typed right under the marker.
+TAROT_QUESTION = re.compile(r"\s*想问的事：(.+)")
+TAROT_STORY_CONTEXT = "【上一轮的牌桌选择】用户选了「一起读成故事」，这一轮可能在替故事里的人说话。"
 WIPE_DIALOG = {
     "type": "confirmation",
     "data": {"title": "清空晚风的记忆？",
@@ -52,6 +64,40 @@ def database_path():
         except Exception:
             data_dir = "."
     return os.path.join(str(data_dir), "wanfeng_memory.db")
+
+
+def text_for_recall(text):
+    """Use the user's own words in and around a tarot message to look up relevant events."""
+    if TAROT_HEADER not in text:
+        return text
+    before, *cards = text.split(TAROT_HEADER)
+    additions = [before.strip()]
+    # Someone can bring back more than one card before sending. Besides the question
+    # typed on the table, only the text following a known ending and preceding the
+    # next card belongs to them.
+    for card in cards:
+        asked = TAROT_QUESTION.match(card)
+        if asked:
+            additions.append(asked.group(1).strip())
+        ending = TAROT_END.search(card)
+        if ending:
+            additions.append(card[ending.end():].strip())
+    return "\n".join(part for part in additions if part)
+
+
+def recent_recall_query(user_texts):
+    """Only a person's own words should use a slot in the recent recall window."""
+    recent = []
+    for text in reversed(user_texts):
+        words = text_for_recall(text)
+        # Card text gives nothing to look up, and each message of a live round repeats
+        # the same question. Neither should push earlier words out of the window.
+        if TAROT_HEADER in text and (not words or words in recent):
+            continue
+        recent.append(words)
+        if len(recent) == 3:
+            break
+    return "\n".join(reversed(recent))
 
 
 async def connection_for(model: dict, request) -> tuple[str, str, str]:
@@ -141,7 +187,7 @@ class Filter:
         if index is None:
             return body
         text = message_text(messages[index].get("content"))
-        command = detect_command(text)
+        command = detect_command(text_for_recall(text))
         if not user_wants_memory(__user__):
             if not command:
                 return body
@@ -210,7 +256,7 @@ class Filter:
             if command == "ask":
                 extra = render_all_block(conn, user_id)
             else:
-                query = "\n".join(user_texts[-3:])
+                query = recent_recall_query(user_texts)
                 rows = related_memories(conn, user_id, query, self.valves.related_items,
                                         self.valves.related_chars, today)
                 extra = render_related_block(rows)
@@ -255,12 +301,20 @@ class Filter:
             return body
         user_message, reply = messages[user_index], messages[reply_index]
         user_text = message_text(user_message.get("content"))
-        if detect_command(user_text):
-            return body  # Managing memory is not itself something to remember.
+        if TAROT_HEADER in user_text or detect_command(user_text):
+            return body  # Neither generated card text nor memory commands are user history.
+        reply_text = message_text(reply.get("content"))
+        previous = last_index(messages, "user", before=user_index)
+        if previous is not None:
+            draft = message_text(messages[previous].get("content")).partition(TAROT_HEADER)[2]
+            if "共读方式：一起读成故事" in draft.splitlines():
+                # The opening wasn't queued. Keep its provenance on the assistant side
+                # so an in-character "I" has context, without adding any user evidence.
+                reply_text = TAROT_STORY_CONTEXT + "\n" + reply_text
         turn = [
             {"message_id": user_message.get("id"), "role": "user", "content": user_text,
              "ts": timestamp_iso(user_message)},
-            {"message_id": reply.get("id"), "role": "assistant", "content": message_text(reply.get("content")),
+            {"message_id": reply.get("id"), "role": "assistant", "content": reply_text,
              "ts": timestamp_iso(reply)},
         ]
         branch = [m.get("id") for m in messages if isinstance(m, dict) and m.get("id")]
