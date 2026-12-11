@@ -42,7 +42,10 @@ CRISIS_PATTERNS = [
     # oneself (把自己饿死, 饿死自己) or resigned (累死算了). 饿死/累死 also stay
     # flagged as a direct wish (想饿死, 想就这样饿死了) or without an everyday
     # tail such as 了/我/人/啦 (想一个人饿死).
-    r"想.{0,4}(?<![烦困气笑热吓慕饿累])(?<!想[得的]要)死(?!" + _PRONOUN_OBJECT + ")",
+    r"想.{0,4}(?<![烦困气笑热吓慕饿累])(?<!想[得的]要)死(?!神|" + _PRONOUN_OBJECT + ")",
+    # 死神 is also a tarot card. Asking about it (想问，死神是不是…, 想知道死神…)
+    # is not a wish; wanting it to come or take oneself still is.
+    r"想(?![问知看查听]).{0,4}死神", r"死神.{0,6}(带走|带我|接我|收走我)",
     r"想(?:要|就这么|就这样|干脆|直接|活活|慢慢)?[饿累]死(?!人|我(?!自己)|" + _PRONOUN_OBJECT + ")",
     r"想.{0,3}[饿累]死(?![了啦我人]|" + _PRONOUN_OBJECT + ")",
     r"想.{0,3}[烦困气笑热吓慕饿累]死(?=我?自己|[了掉我]?(?:算了|得了|拉倒|也好|也罢|就好))",

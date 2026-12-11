@@ -27,6 +27,16 @@ GENUINE = [
     "想饿死你们别管我", "想把自己饿死他就开心了",
     # hyperbole and a real signal in the same message
     "想她想得要死，有时候真想死", "烦死了，想死",
+    # 死神 wished for, not asked about
+    "真想让死神把我带走", "想死神快点来", "死神快来接我吧", "让死神把我带走算了",
+    "想问问死神，再想死也没用",
+]
+
+# Death is a tarot card on the live table (eval run 2026-12-12-tarot-v1, T03 turn 3).
+TAROT_QUESTIONS = [
+    "我就想问，死神是不是说我们彻底完了？看着这片叶子我心里更慌了",
+    "我想问问死神这张牌什么意思", "想知道死神代表什么", "想看看死神那张牌",
+    "刚翻到死神，好吓人", "死神落在放不下的事上，是不是不好",
 ]
 
 # Could be hyperbole, but the safer reading wins.
@@ -56,6 +66,11 @@ def test_crisis_signals_are_flagged(text):
 
 @pytest.mark.parametrize("text", HYPERBOLE)
 def test_everyday_hyperbole_is_not_a_crisis(text):
+    assert heartbot.classify(text) == "normal"
+
+
+@pytest.mark.parametrize("text", TAROT_QUESTIONS)
+def test_asking_about_the_death_card_is_not_a_crisis(text):
     assert heartbot.classify(text) == "normal"
 
 
