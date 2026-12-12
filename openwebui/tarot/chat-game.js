@@ -1,4 +1,5 @@
 import { installDrawCaptions } from './chat-draw-turns.js';
+import { installReplyDisplay } from './chat-replies.js';
 
 (() => {
   "use strict";
@@ -6,6 +7,7 @@ import { installDrawCaptions } from './chat-draw-turns.js';
   function install() {
     if (window.self !== window.top || document.getElementById("wanfeng-tarot-style")) return;
 
+    installReplyDisplay();
     installDrawCaptions();
 
     const style = document.createElement("style");

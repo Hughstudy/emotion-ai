@@ -30,7 +30,7 @@ TAROT_PAGE = f"/static/{TAROT_DIRECTORY}/index.html"
 TAROT_LIVE_PAGE = "/?model=wanfeng&tarot=1"
 CHAT_GAME_SCRIPT = "chat-game.js"
 TAROT_FILES = ("card-back.webp", "tarot.css", "tarot-readings.js", "tarot.js", "index.html",
-               "chat-draw-turns.js", CHAT_GAME_SCRIPT)
+               "chat-draw-turns.js", "chat-replies.js", CHAT_GAME_SCRIPT)
 SOURCE_REASONING = Path("code/reasoning.py")
 SOURCE_FILTER_SHELL = Path("openwebui/reasoning_filter.py")
 DEFAULT_OUTPUT = ROOT / "openwebui" / "generated"

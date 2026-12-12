@@ -29,6 +29,14 @@ uv run python scripts/run_openwebui.py start --port 8081
 
 其他命令操作同一个实例时，需要使用相同的 `--port`。脚本不会接管其他已经占用该端口的服务。
 
+## 回复前的提示
+
+晚风回复前只显示「在听呢…」，三个点轻轻明暗交替。正文开始、停止生成或出错时，提示会消失。开启系统的「减少动态效果」后，三个点会静止显示。
+
+新消息和历史消息都按每条回复的模型来判断。晚风的思考过程、耗时和技能读取详情在聊天里隐藏，记忆操作结果、错误提示和需要确认的操作仍会显示。其他模型沿用 Open WebUI 的显示方式。
+
+[`chat-replies.js`](../openwebui/tarot/chat-replies.js) 由本项目的启动脚本加载，只改变聊天页的显示。等待提示不会写进消息。原始记录仍供模型回放使用，编辑消息或导出数据时仍可能看到内部详情。升级后重新运行 `start` 并刷新聊天页即可生效。
+
 ## 晚风牌桌
 
 点晚风输入框旁的「抽牌」、回复里的「去牌桌玩一局」，或打开[边抽边聊](http://127.0.0.1:8080/?model=wanfeng&tarot=1)，可以同时看到牌桌、聊天记录和输入框。桌面上牌桌在侧边，窄屏放在聊天上方。打开、收起或查看已经翻开的牌都可以继续用同一个聊天输入框。
@@ -135,7 +143,7 @@ uv run python scripts/export_openwebui.py --output /tmp/wanfeng-imports
 | `wanfeng-system.md` | 可粘贴到模型 system prompt 的适配版本 |
 | `wanfeng-model.json` | 单个 Open WebUI `ModelForm` 对象，由启动脚本调用 API 导入 |
 | `skills.zip` | 14 个 `<skill-id>/SKILL.md` 目录，可在 Workspace → Skills 导入 |
-| `wanfeng-tarot.zip` | 牌桌页面、牌背、样式与牌面文字。启动脚本会安装在专用静态目录，由同一个 Open WebUI 实例提供 |
+| `wanfeng-tarot.zip` | 聊天页的回复提示、抽牌入口和牌桌资源。启动脚本会安装在专用静态目录，由同一个 Open WebUI 实例提供 |
 | `wanfeng_reasoning.py` | 「晚风思考强度」过滤器，单文件，可在「函数」页面导入 |
 | `manifest.json` | 来源文件、技能 ID、能力边界、生成文件哈希 |
 
